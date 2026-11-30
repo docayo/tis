@@ -21,3 +21,34 @@
 **Testing:** 12 features confirmed end-to-end. Payment record → push → verified in Supabase. Prospect created → sat CBT exam → admitted → appeared in Learners pane. Fee schedule printed with correct groups.
 
 **Pending:** chat ringback + end propagation (helpers added), Collectibles pane (Phase 7), Server B deploy (Phase 8), www.tis.ng domain + push notifications for closed browser.
+
+---
+
+### 2026-11-26 - supabase-client.js corruption repaired (commit 171664a)
+
+**Symptom:** portal JS threw SyntaxError on load; window.TIS never defined.
+
+**Root cause of the mess (IMPORTANT for future edits):**
+- supabase-client.js uses CRLF line endings (4041 CRLF, 0 LF).
+- Multi-line find/replace anchors written with bare LF do NOT match, so edits silently no-op or half-apply even when the tool reports success.
+
+**What was actually broken and fixed:**
+1. ensureLearnerTerm: lost its return + catch, and used bare supabase -> restored tail, uses const sb = await loadSdk().
+2. feeRecalculateFromSchedule: mangled tail -> repaired (it was the second Missing-catch error).
+3. createLearner: referenced undeclared __termRow/__termErr -> now declared and populated from ensureLearnerTerm.
+4. revokeLearnerPaymentSlot: defined twice -> duplicate removed.
+5. EOF: duplicate })(); + trailer -> removed.
+6. Moved const TIS = {} to top of IIFE; added use strict.
+
+**Verification method that worked (use this pattern again):**
+- node --check supabase-client.js   (must print nothing / SYNTAX OK)
+- VM load test with stubbed window/document/navigator -> expect: [TIS] Supabase client ready with 142 methods.
+- For edits: line-number splice via Node script, with guard assertions (assert expected bytes at exact index before writing), then node --check.
+
+**Do NOT** use multi-line single_find_and_replace on this file with LF anchors.
+
+**Deploy:** git push origin main -> Vercel auto-deploy (static site, no build). Fallback: npx vercel --prod.
+
+**Known-open (cosmetic only):** HANDOVER.md body contains mojibake (checkmarks/arrows/dashes corrupted). File still parses; needs a byte-clean rewrite when convenient.
+
+**CBT ports (corrected):** offline CBT listens on 3000 (http) and 3443 (https). NOT 5500. 5500 is free for portal preview if ever needed.
