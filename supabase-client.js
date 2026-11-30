@@ -34,16 +34,47 @@
 
 (function () {
 
+  'use strict';
+
+  // ----------------------------------------------------------------
+  // Public namespace. Declared FIRST so later assignments in this IIFE
+  // (e.g. TIS.feeRecalculateFromSchedule) are safe under strict mode.
+  // ----------------------------------------------------------------
+  const TIS = {};
+
   // ----------------------------------------------------------------
   // ensureLearnerTerm-2026-11-24: auto-create a learner_terms row when
   // a payment or part-payment is attempted for a learner with no active
   // term record. Backfills from fee_schedule so bill/balance match the
   // class the learner is enrolled in. Returns the created row (or null).
   // ----------------------------------------------------------------
-  async function ensureLearnerTerm(learnerId, termType, year) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    async function ensureLearnerTerm(learnerId, termType, year) {
     try {
+      const sb = await loadSdk();
+
       // Double-check it does not exist (race-safe enough for UI usage)
-      const { data: existing } = await supabase
+      const { data: existing } = await sb
         .from('learner_terms')
         .select('*')
         .eq('learner_id', learnerId)
@@ -53,14 +84,14 @@
       if (existing) return existing;
 
       // Fetch learner + fee schedule
-      const { data: learner } = await supabase
+      const { data: learner } = await sb
         .from('learners')
         .select('id, class_name, name, pin')
         .eq('id', learnerId)
         .maybeSingle();
       if (!learner) return null;
 
-      const { data: sched } = await supabase
+      const { data: sched } = await sb
         .from('fee_schedule')
         .select('*')
         .eq('class_name', learner.class_name)
@@ -86,11 +117,6 @@
         class_name: learner.class_name,
         bill: bill,
         other_bill: 0,
-        tuition: is1st && sched ? num(sched.tuition) : (sched ? num(sched.tuition) : 0),
-        scholarship: 0,
-        founders_scholarship: 0,
-        additions: 0,
-        other_bills_major: is1st && sched ? num(sched.other_bills_major) : 0,
         other_bills_minor: is1st && sched ? num(sched.other_bills_minor) : 0,
         books: is1st && sched ? num(sched.books) : 0,
         uniform: is1st && sched ? num(sched.uniform) : 0,
@@ -109,15 +135,15 @@
         extra: 0,
         updated_at: new Date().toISOString()
       };
-      const { data: inserted, error: insErr } = await supabase
+      const { data: inserted, error: insErr } = await sb
         .from('learner_terms')
         .insert(row)
         .select()
         .maybeSingle();
       if (insErr) { console.error('[ensureLearnerTerm] insert error:', insErr.message); return null; }
-      return inserted;
-    } catch (e) {
-      console.error('[ensureLearnerTerm] failed:', e.message);
+      return inserted || null;
+    } catch (err) {
+      console.error('[ensureLearnerTerm]', err.message || err);
       return null;
     }
   }
@@ -209,15 +235,20 @@
       if (upErr) return fail(upErr.message);
 
       return ok({ updated: true, old_bill: oldBill, new_bill: bill });
+
+
+
+
+
+
     } catch (err) { return fail(err); }
-  };
+      };
 
-
-  'use strict';
-
+      // ================================================================
+      // [PERF] In-memory caches. Invalidate on writes.
   // ================================================================
-  // [PERF] In-memory caches. Invalidate on writes.
-  // ================================================================
+
+
   let __activeTermCache = null;
   let __activeTermCacheTime = 0;
   const __ACTIVE_TERM_TTL = 30000;  // 30 seconds
@@ -309,12 +340,10 @@
               : 'Unknown error';
     return { ok: false, error: msg };
   }
-  function toAuthEmail(operatorId) {
+    function toAuthEmail(operatorId) {
     const id = String(operatorId || '').trim().toLowerCase();
     return id + OPERATOR_EMAIL_SUFFIX;
   }
-
-  const TIS = {};
 
   // ================================================================
   // [AUTH]
@@ -444,12 +473,16 @@
 
       // AutoCreateTerm-2026-11-24: new learners get their class fee row immediately.
       // Without this, learners show ₦0 bill until first payment attempt.
+      let __termRow = null;
+      let __termErr = null;
       try {
         const active = await TIS.getActiveTerm();
         if (active && active.ok && active.data) {
-          await ensureLearnerTerm(data.id, active.data.term_type, active.data.year);
+          __termRow = await ensureLearnerTerm(data.id, active.data.term_type, active.data.year);
+          if (!__termRow) __termErr = 'Term row could not be created.';
         }
       } catch (e) {
+        __termErr = e.message;
         console.error('[createLearner auto-term]', e.message);
       }
 
@@ -1202,43 +1235,6 @@
       (learners || []).forEach(l => { idSet[l.id] = true; });
       const orphans = (terms || []).filter(t => !idSet[t.learner_id]);
       return ok({ count: orphans.length, sample: orphans.slice(0, 3) });
-    } catch (err) { return fail(err); }
-  };
-  TIS.revokeLearnerPaymentSlot = async function (learnerId, termType, year, slotNumber) {
-    try {
-      const sb = await loadSdk();
-      const { data: row, error: rowErr } = await sb
-        .from('learner_terms')
-        .select('*')
-        .eq('learner_id', learnerId)
-        .eq('term_type', termType)
-        .eq('year', year)
-        .maybeSingle();
-      if (rowErr) return fail(rowErr.message);
-      if (!row) {
-        row = await ensureLearnerTerm(learnerId, termType, year);
-        if (!row) return fail('Could not auto-create fee record for this learner.');
-      }
-      const n = parseInt(slotNumber, 10);
-      if (!n || n < 1 || n > 5) return fail('Slot number must be 1-5');
-      const patch = {};
-      patch['part_payment_' + n + '_amount'] = null;
-      patch['part_payment_' + n + '_date']   = null;
-      let newTotal = 0;
-      for (let i = 1; i <= 5; i++) {
-        if (i === n) continue;
-        const v = Number(String(row['part_payment_' + i + '_amount'] || '').replace(/[^0-9.\-]/g, '')) || 0;
-        newTotal += v;
-      }
-      patch.total_part_payment = String(newTotal);
-      const { error: updErr } = await sb
-        .from('learner_terms')
-        .update(patch)
-        .eq('learner_id', learnerId)
-        .eq('term_type', termType)
-        .eq('year', year);
-      if (updErr) return fail(updErr.message);
-      return ok({ revoked: true, newTotal: newTotal });
     } catch (err) { return fail(err); }
   };
   TIS.revokeLearnerPaymentSlot = async function (learnerId, termType, year, slotNumber) {
