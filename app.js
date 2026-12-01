@@ -41,6 +41,7 @@
   let __feePendingRemovals = new Set();
   let __feeAddFormOpen = false;
   let __feeAddFormPreselect = null;
+  let __feeCustomFormOpen = false;
   let __feeBFEditMode = false;
   let __feeBFEditValue = null;
 
@@ -766,6 +767,20 @@
       }
     } catch (e) {}
 
+    // Custom labelled fee line items (learner_custom_fees).
+    const customList = [];
+    let customTotal = 0;
+    try {
+      const cR = await window.TIS.listCustomFees(learner.id, term.term_type, year);
+      if (cR && cR.ok && Array.isArray(cR.data)) {
+        cR.data.forEach(function (cf) {
+          const amt = num(cf.amount);
+          customTotal += amt;
+          customList.push({ id: cf.id, label: cf.label, amount: amt });
+        });
+      }
+    } catch (e) {}
+
     let overrides = [];
     try {
       const oR = await window.TIS.listLearnerOverrides(learner.id, term.term_type, year);
@@ -843,7 +858,7 @@
     const foundersAmt = is1st ? foundersRate : (foundersOverrideOn ? foundersRate : 0);
     const ded = individualScholarship + foundersAmt;
 
-    let netBills = t + om + on + bk + uni + sw + wc + ti + el + sl + reg + add - ded;
+    let netBills = t + om + on + bk + uni + sw + wc + ti + el + sl + reg + add - ded + customTotal;
 
     if (netBills === 0 && termRow && num(termRow.bill) > 0) {
       netBills = num(termRow.bill);
@@ -876,6 +891,7 @@
         total_part_payment: paid,
         balance_cf: balanceCf,
         part_payments: ppList,
+        custom_fees: customList,
         cleared: (termRow && termRow.cleared) || '',
         clearance: (termRow && termRow.clearance) || '',
         overrides: overrides,
@@ -909,6 +925,7 @@
       total_part_payment: 0,
       balance_cf: balanceCf,
       part_payments: [],
+        custom_fees: customList,
       cleared: (termRow && termRow.cleared) || '',
       clearance: (termRow && termRow.clearance) || '',
       overrides: overrides,
@@ -1885,11 +1902,19 @@
       const paid        = num(row.total_part_payment);
 
       const registrationFee = optionalActive('registration_fee') ? pick('registration_fee') : 0;
+
+      let customTotal = 0;
+      try {
+        const cR = await window.TIS.listCustomFees(learnerId, termType, year);
+        if (cR && cR.ok && Array.isArray(cR.data)) {
+          cR.data.forEach(function (cf) { customTotal += num(cf.amount); });
+        }
+      } catch (e) {}
       const netBills =
         tuition + otherMajor + otherMinor + books +
         uniform + sportswear + waistCoat + tie + extraLesson + specialLesson +
         registrationFee +
-        additions - deductions;
+        additions - deductions + customTotal;
 
       const balanceCf = netBills + balanceBf - paid;
 
