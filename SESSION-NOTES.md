@@ -50,3 +50,4 @@ Do not batch many edits blind. One repair, verify, repeat.
 - Deploy CBT to Server B (Phase 8).
 - www.tis.ng domain when ready.
 - [2026-12-01 07:44] Session closed. Changed files: ?? .vscode/; ?? Launch-TIS.ps1; ?? Stamp-Session.ps1; ?? TIS-AI-INSTRUCTIONS.md; ?? tis.code-workspace | Note: self-test of stamp script
+- [2026-12-01 08:03] Session closed. Changed files: ?? .vscode/; ?? Launch-TIS.ps1; ?? Stamp-Session.ps1; ?? TIS-AI-INSTRUCTIONS.md; ?? tis.code-workspace | Note: verification run after fix
