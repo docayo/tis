@@ -1240,39 +1240,76 @@
   TIS.revokeLearnerPaymentSlot = async function (learnerId, termType, year, slotNumber) {
     try {
       const sb = await loadSdk();
-      const { data: row, error: rowErr } = await sb
-        .from('learner_terms')
-        .select('*')
+      const paymentId = parseInt(slotNumber, 10);
+      if (!paymentId) return fail('Payment id is required');
+
+      // 1. Delete the row from learner_part_payments
+      const { error: delErr } = await sb
+        .from('learner_part_payments')
+        .delete()
+        .eq('id', paymentId)
         .eq('learner_id', learnerId)
         .eq('term_type', termType)
-        .eq('year', year)
-        .maybeSingle();
-      if (rowErr) return fail(rowErr.message);
+        .eq('year', year);
+      if (delErr) return fail(delErr.message);
+
+      // 2. Ensure a term row exists
+      let row = await (async () => {
+        const r = await sb.from('learner_terms').select('*')
+          .eq('learner_id', learnerId).eq('term_type', termType).eq('year', year)
+          .maybeSingle();
+        return r.data;
+      })();
       if (!row) {
         row = await ensureLearnerTerm(learnerId, termType, year);
         if (!row) return fail('Could not auto-create fee record for this learner.');
       }
-      const n = parseInt(slotNumber, 10);
-      if (!n || n < 1 || n > 5) return fail('Slot number must be 1-5');
-      const patch = {};
-      patch['part_payment_' + n + '_amount'] = null;
-      patch['part_payment_' + n + '_date']   = null;
+
+      const num = function (v) { return Number(String(v || '').replace(/[^0-9.\-]/g, '')) || 0; };
+
+      // 3. Re-sum remaining payments
+      const { data: pays, error: sumErr } = await sb
+        .from('learner_part_payments')
+        .select('amount')
+        .eq('learner_id', learnerId)
+        .eq('term_type', termType)
+        .eq('year', year);
+      if (sumErr) return fail(sumErr.message);
       let newTotal = 0;
-      for (let i = 1; i <= 5; i++) {
-        if (i === n) continue;
-        const v = Number(String(row['part_payment_' + i + '_amount'] || '').replace(/[^0-9.\-]/g, '')) || 0;
-        newTotal += v;
+      (pays || []).forEach(function (p) { newTotal += num(p.amount); });
+
+      // 4. Recompute balance_cf from the frozen snapshot (bill stays frozen)
+      const frozenBill = num(row.bill) || (
+        num(row.tuition) + num(row.other_bills_major) + num(row.other_bills_minor) + num(row.books)
+        + num(row.uniform) + num(row.sportswear) + num(row.waist_coat) + num(row.tie)
+        + num(row.extra_lesson) + num(row.special_lesson)
+        + num(row.additions) - num(row.scholarship)
+      );
+      const newBalance = num(row.balance_bf) + frozenBill - newTotal;
+
+      const patch = {
+        total_part_payment: String(newTotal),
+        balance_cf: String(newBalance),
+        updated_at: new Date().toISOString()
+      };
+
+      if (newBalance <= 0 && newTotal > 0) {
+        patch.cleared   = 'Yes';
+        patch.clearance = row.clearance || new Date().toISOString().slice(0, 10);
+      } else {
+        patch.cleared   = null;
+        patch.clearance = null;
       }
-      patch.total_part_payment = String(newTotal);
-      const { error: updErr } = await sb
-        .from('learner_terms')
+
+      const { error: updErr } = await sb.from('learner_terms')
         .update(patch)
         .eq('learner_id', learnerId)
         .eq('term_type', termType)
         .eq('year', year);
       if (updErr) return fail(updErr.message);
-      return ok({ revoked: true, newTotal: newTotal });
-    } catch (err) { return fail(err); }
+
+      return ok({ revoked: true, newTotal: newTotal, balance_cf: String(newBalance) });
+    } catch (err) { return fail(err && err.message ? err.message : String(err)); }
   };
     // ================================================================
   // [FEE_ADVANCE] — copy one term's class bills and per-learner
@@ -1597,38 +1634,52 @@
   TIS.recordPartPayment = async function (learnerId, termType, year, amount, dateISO, mode, netBillsForSnapshot) {
     try {
       const sb = await loadSdk();
-      const { data: row, error: rowErr } = await sb
-        .from('learner_terms').select('*')
-        .eq('learner_id', learnerId)
-        .eq('term_type', termType)
-        .eq('year', year)
-        .maybeSingle();
-      if (rowErr) return fail(rowErr.message);
+      const payAmount = Number(String(amount).replace(/[^0-9.\-]/g, '')) || 0;
+      if (payAmount <= 0) return fail('Amount must be greater than zero.');
+      const payDate = dateISO || new Date().toISOString().slice(0, 10);
+
+      // ---- 0. Ensure a term row exists ----
+      let row = await (async () => {
+        const r = await sb.from('learner_terms').select('*')
+          .eq('learner_id', learnerId).eq('term_type', termType).eq('year', year)
+          .maybeSingle();
+        return r.data;
+      })();
       if (!row) {
         row = await ensureLearnerTerm(learnerId, termType, year);
         if (!row) return fail('Could not auto-create fee record for this learner.');
       }
 
-      const slots = [1, 2, 3, 4, 5];
-      let slot = null;
-      for (var i = 0; i < slots.length; i++) {
-        if (!row['part_payment_' + slots[i] + '_amount']) { slot = slots[i]; break; }
-      }
-      if (slot === null) return fail('All 5 part-payment slots are full. See Accounts.');
-
       const num = function (v) { return Number(String(v || '').replace(/[^0-9.\-]/g, '')) || 0; };
 
-      const patch = {};
-      patch['part_payment_' + slot + '_amount'] = String(amount);
-      patch['part_payment_' + slot + '_date']   = dateISO || new Date().toISOString().slice(0, 10);
+      // ---- 1. INSERT the payment row ----
+      const { data: inserted, error: insErr } = await sb
+        .from('learner_part_payments')
+        .insert({
+          learner_id: learnerId,
+          term_type: termType,
+          year: year,
+          amount: payAmount,
+          paid_on: payDate,
+          note: mode || null
+        })
+        .select()
+        .single();
+      if (insErr) return fail(insErr.message);
+      const paymentId = inserted ? inserted.id : null;
 
+      // ---- 2. Re-sum all payments for this term ----
+      const { data: pays, error: sumErr } = await sb
+        .from('learner_part_payments')
+        .select('amount')
+        .eq('learner_id', learnerId)
+        .eq('term_type', termType)
+        .eq('year', year);
+      if (sumErr) return fail(sumErr.message);
       let newTotal = 0;
-      for (var j = 0; j < slots.length; j++) {
-        const m = slots[j];
-        const v = (m === slot) ? Number(amount) : num(row['part_payment_' + m + '_amount']);
-        newTotal += v;
-      }
-      patch.total_part_payment = String(newTotal);
+      (pays || []).forEach(function (p) { newTotal += num(p.amount); });
+
+      const patch = { total_part_payment: String(newTotal) };
 
       // ------------------------------------------------------------------
       // First payment: freeze the picture.
@@ -1707,7 +1758,7 @@
 
         if (newBalance <= 0) {
           patch.cleared   = 'Yes';
-          patch.clearance = dateISO || new Date().toISOString().slice(0, 10);
+          patch.clearance = payDate;
         }
       } else {
         // ------------------------------------------------------------------
@@ -1726,7 +1777,7 @@
 
         if (newBalance <= 0) {
           patch.cleared   = 'Yes';
-          patch.clearance = dateISO || new Date().toISOString().slice(0, 10);
+          patch.clearance = payDate;
         }
       }
 
@@ -1739,7 +1790,7 @@
         .eq('year', year);
       if (updErr) return fail(updErr.message);
 
-      return ok({ slot: slot, total: newTotal, balance_cf: patch.balance_cf });
+      return ok({ id: paymentId, total: newTotal, balance_cf: patch.balance_cf });
     } catch (err) {
       return fail(err && err.message ? err.message : String(err));
     }
