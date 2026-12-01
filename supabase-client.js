@@ -1012,6 +1012,23 @@
     } catch (err) { return fail(err); }
   };
 
+  // List all part-payments for a learner/term, oldest first.
+  TIS.listLearnerPayments = async function (learnerId, termType, year) {
+    try {
+      const sb = await loadSdk();
+      const { data, error } = await sb
+        .from('learner_part_payments')
+        .select('id, amount, paid_on, note, created_at')
+        .eq('learner_id', learnerId)
+        .eq('term_type', termType)
+        .eq('year', year)
+        .order('paid_on', { ascending: true })
+        .order('id', { ascending: true });
+      if (error) return fail(error.message);
+      return ok(data || []);
+    } catch (err) { return fail(err && err.message ? err.message : String(err)); }
+  };
+
   TIS.setLearnerItemOff = async function (learnerId, termType, year, itemKey, note) {
     try {
       const sb = await loadSdk();

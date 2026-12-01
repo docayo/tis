@@ -749,15 +749,22 @@
 
     const locked = snapshotHasMoney(termRow);
 
+    // Payment list now comes from learner_part_payments (unlimited).
     const ppList = [];
-    if (termRow) {
-      for (let n = 1; n <= 5; n++) {
-        const dt = termRow['part_payment_' + n + '_date'];
-        const am = termRow['part_payment_' + n + '_amount'];
-        if ((!dt || dt === '') && (!am || am === '')) continue;
-        ppList.push({ n: n, date: dt, amount: am });
+    try {
+      const pR = await window.TIS.listLearnerPayments(learner.id, term.term_type, year);
+      if (pR && pR.ok && Array.isArray(pR.data)) {
+        pR.data.forEach(function (p, idx) {
+          ppList.push({
+            id: p.id,
+            n: idx + 1,
+            date: p.paid_on || '',
+            amount: p.amount,
+            note: p.note || ''
+          });
+        });
       }
-    }
+    } catch (e) {}
 
     let overrides = [];
     try {
@@ -1219,7 +1226,7 @@
                   '<span class="info-value">' + moneyOrDash(running) +
                     ' <button type="button" class="btn btn-sm btn-danger" ' +
                     'style="font-size:9px;padding:1px 6px;margin-left:6px;" ' +
-                    'onclick="feeRevokePayment(' + p.n + ',\'' + escAttr(pin) + '\')">Delete</button>' +
+                    'onclick="feeRevokePayment(' + p.id + ',\'' + escAttr(pin) + '\')">Delete</button>' +
                   '</span></div>';
         });
       } else {
@@ -1551,8 +1558,8 @@
     __renderLearnerViewModal(pin);
   }
   window.feeCancelBatch = feeCancelBatch;
-  async function feeRevokePayment(slotNumber, pin) {
-    const confirmMsg = 'Delete Payment ' + slotNumber + '?\n\nThis will remove the payment from the learner record and increase their balance. Cannot be undone.';
+  async function feeRevokePayment(paymentId, pin) {
+    const confirmMsg = 'Delete this payment?\n\nThis will remove the payment from the learner record and increase their balance. Cannot be undone.';
     if (!window.confirm(confirmMsg)) return;
     startLoader();
     try {
@@ -1560,11 +1567,11 @@
       if (!r || !r.ok || !r.data) { showToast('Learner not found.', 'error'); stopLoader(); return; }
       const at = await window.TIS.getActiveTerm();
       if (!at || !at.ok || !at.data) { showToast('No active term.', 'error'); stopLoader(); return; }
-      const w = await window.TIS.revokeLearnerPaymentSlot(r.data.id, at.data.term_type, at.data.year, slotNumber);
+      const w = await window.TIS.revokeLearnerPaymentSlot(r.data.id, at.data.term_type, at.data.year, paymentId);
       if (!w || !w.ok) { showToast('Revoke failed: ' + ((w && w.error) || 'unknown'), 'error'); stopLoader(); return; }
       await feeRecomputeSnapshot(r.data.id, at.data.term_type, at.data.year);
       stopLoader();
-      showToast('Payment ' + slotNumber + ' deleted. Balance updated.', 'success');
+      showToast('Payment deleted. Balance updated.', 'success');
       __renderLearnerViewModal(pin);
     } catch (e) {
       stopLoader();
@@ -3477,7 +3484,7 @@ html += '<div class="ft">Printed ' + new Date().toLocaleString() + '</div>';
     stopLoader();
 
     if (r && r.ok) {
-      showToast('Payment recorded (slot ' + r.data.slot + ')', 'success');
+      showToast('Payment recorded', 'success');
       try {
         await feeRecomputeSnapshot(learnerId, termType, year);
       } catch (e) {
