@@ -950,6 +950,7 @@
     __feePendingRemovals.clear();
     __feeAddFormOpen = false;
     __feeAddFormPreselect = null;
+    __feeCustomFormOpen = false;
     __feeBFEditMode = false;
     __feeBFEditValue = null;
     return __renderLearnerViewModal(pin);
@@ -1205,6 +1206,39 @@
                   '</div></div>';
         }
       }
+      // ---- Custom labelled fee lines (learner_custom_fees, unlimited) ----
+      if (canB && fee.custom_fees && fee.custom_fees.length) {
+        fee.custom_fees.forEach(function (c) {
+          html += '<div class="info-row">' +
+                    '<span class="info-label">' + esc(c.label) + '</span>' +
+                    '<span class="info-value">' + moneyOrDash(c.amount) +
+                      ' <button type="button" class="btn btn-sm btn-danger" ' +
+                      'style="font-size:9px;padding:1px 6px;margin-left:6px;" ' +
+                      'onclick="feeDeleteCustomFee(' + c.id + ',\'' + escAttr(pin) + '\')">X</button>' +
+                    '</span></div>';
+        });
+      }
+      if (canB) {
+        if (!__feeCustomFormOpen) {
+          html += '<div style="margin-top:10px;text-align:right;">' +
+                    '<button type="button" class="btn btn-sm btn-secondary" ' +
+                    'onclick="feeOpenCustomForm(\'' + escAttr(pin) + '\')">' +
+                    '+ Add custom fee</button></div>';
+        } else {
+          html += '<div style="margin-top:10px;padding:8px;background:#f5f5f5;border-radius:6px;">' +
+                    '<div style="font-size:11px;font-weight:700;margin-bottom:6px;">Add custom fee</div>' +
+                    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+                      '<input id="feeCustomLabel" type="text" placeholder="Label (e.g. Excursion)" maxlength="120" ' +
+                      'style="font-size:11px;padding:3px;width:170px;">' +
+                      '<input id="feeCustomAmount" type="number" step="0.01" min="0" placeholder="Amount" ' +
+                      'style="font-size:11px;padding:3px;width:110px;">' +
+                      '<button type="button" class="btn btn-sm btn-success" ' +
+                      'onclick="feeSaveCustomFee(\'' + escAttr(pin) + '\')">Save</button>' +
+                      '<button type="button" class="btn btn-sm btn-secondary" ' +
+                      'onclick="feeCloseCustomForm(\'' + escAttr(pin) + '\')">Cancel</button>' +
+                      '</div></div>';
+        }
+      }
       if (fee.additions)   html += infoRow('Additions', moneyOrDash(fee.additions));
       if (fee.scholarship) html += infoRow('Scholarship / Deductions', moneyOrDash(fee.scholarship));
       const visibleLines =
@@ -1212,7 +1246,8 @@
         (fee.books || 0) + (fee.uniform || 0) + (fee.sportswear || 0) + (fee.waist_coat || 0) +
         (fee.tie || 0) + (fee.extra_lesson || 0) + (fee.special_lesson || 0) +
         (fee.registration_fee || 0) +
-        (fee.additions || 0) - (fee.scholarship || 0);
+        (fee.additions || 0) - (fee.scholarship || 0) +
+        (fee.custom_fees || []).reduce(function (a, c) { return a + (Number(c.amount) || 0); }, 0);
 
       html += '<div class="info-row" style="border-top:2px solid #c8e6c9;font-weight:800;background:#f1f8e9;">' +
               '<span class="info-label">Net Bills (this term)</span>' +
@@ -1414,7 +1449,8 @@
   function feeOpenAddForm(pin, preSelect) {
     __feeAddFormOpen = true;
     __feeAddFormPreselect = preSelect || null;
-    __renderLearnerViewModal(pin).then(function () {
+        window.__currentModalPin = pin;
+        __renderLearnerViewModal(pin).then(function () {
       setTimeout(feeAddItemSelectChanged, 100);
     });
   }
@@ -1491,6 +1527,73 @@
     }
   }
   window.feeSaveAddItem = feeSaveAddItem;
+
+  // ---- Custom labelled fee line items (learner_custom_fees) ----
+  function feeOpenCustomForm(pin) {
+    __feeCustomFormOpen = true;
+    __renderLearnerViewModal(pin);
+  }
+  window.feeOpenCustomForm = feeOpenCustomForm;
+
+  function feeCloseCustomForm(pin) {
+    __feeCustomFormOpen = false;
+    __renderLearnerViewModal(pin);
+  }
+  window.feeCloseCustomForm = feeCloseCustomForm;
+
+  async function feeSaveCustomFee(pin) {
+    const lblEl = document.getElementById('feeCustomLabel');
+    const amtEl = document.getElementById('feeCustomAmount');
+    if (!lblEl || !amtEl) { showToast('Form not ready.', 'error'); return; }
+    const label  = String(lblEl.value || '').trim();
+    const amount = parseFloat(String(amtEl.value || '').replace(/[^0-9.\-]/g, '')) || 0;
+    if (!label)      { showToast('Enter a label.', 'warning'); return; }
+    if (amount <= 0) { showToast('Amount must be greater than zero.', 'warning'); return; }
+
+    startLoader();
+    try {
+      const r = await window.TIS.getLearnerByPin(pin);
+      if (!r || !r.ok || !r.data) { showToast('Learner not found.', 'error'); stopLoader(); return; }
+      const at = await window.TIS.getActiveTerm();
+      if (!at || !at.ok || !at.data) { showToast('No active term.', 'error'); stopLoader(); return; }
+      const term = at.data;
+      const w = await window.TIS.addCustomFee(r.data.id, term.term_type, term.year, label, amount);
+      if (!w || !w.ok) { showToast('Save failed: ' + ((w && w.error) || 'unknown'), 'error'); stopLoader(); return; }
+      await feeRecomputeSnapshot(r.data.id, term.term_type, term.year);
+      stopLoader();
+      showToast('Custom fee added.', 'success');
+      __feeCustomFormOpen = false;
+      __renderLearnerViewModal(pin);
+    } catch (e) {
+      stopLoader();
+      console.error(e);
+      showToast('Save failed: ' + (e.message || e), 'error');
+    }
+  }
+  window.feeSaveCustomFee = feeSaveCustomFee;
+
+  async function feeDeleteCustomFee(id, pin) {
+    if (!window.confirm('Delete this custom fee line?')) return;
+    startLoader();
+    try {
+      const r = await window.TIS.getLearnerByPin(pin);
+      if (!r || !r.ok || !r.data) { showToast('Learner not found.', 'error'); stopLoader(); return; }
+      const at = await window.TIS.getActiveTerm();
+      if (!at || !at.ok || !at.data) { showToast('No active term.', 'error'); stopLoader(); return; }
+      const term = at.data;
+      const w = await window.TIS.deleteCustomFee(id);
+      if (!w || !w.ok) { showToast('Delete failed: ' + ((w && w.error) || 'unknown'), 'error'); stopLoader(); return; }
+      await feeRecomputeSnapshot(r.data.id, term.term_type, term.year);
+      stopLoader();
+      showToast('Custom fee deleted.', 'success');
+      __renderLearnerViewModal(pin);
+    } catch (e) {
+      stopLoader();
+      console.error(e);
+      showToast('Delete failed: ' + (e.message || e), 'error');
+    }
+  }
+  window.feeDeleteCustomFee = feeDeleteCustomFee;
   function feeToggleSelectMode(on, pin) {
     __feeSelectMode = !!on;
     __feePendingRemovals.clear();
@@ -3479,6 +3582,35 @@ html += '<div class="ft">Printed ' + new Date().toLocaleString() + '</div>';
     html += '<div>Paid so far: <b>' + moneyOrDash(paidSoFar) + '</b></div>';
     html += '<div style="border-top:1px solid #c8e6c9;margin-top:6px;padding-top:6px;">Balance now: <b>' + moneyOrDash(balanceNow) + '</b></div>';
     html += '</div>';
+    // ---- Custom bill items (learner_custom_fees) ----
+    // Extra named line items added to THIS learner's bill for the term.
+    // Adding one raises the learner's total bill (folded into net_bills
+    // by resolveLearnerFeePicture). Reuses addCustomFee / deleteCustomFee.
+    html += '<div style="background:#fff8e1;border:1px solid #ffe082;padding:10px;border-radius:8px;margin-bottom:12px;font-size:12px;">';
+    html += '<div style="font-weight:700;color:#8d6e00;margin-bottom:6px;">Custom Bill Items</div>';
+    if (fee.custom_fees && fee.custom_fees.length) {
+      fee.custom_fees.forEach(function (c) {
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px dashed #ffe082;">' +
+                  '<span>' + esc(c.label) + '</span>' +
+                  '<span>' + moneyOrDash(c.amount) +
+                    ' <button type="button" class="btn btn-sm btn-danger" ' +
+                    'style="font-size:9px;padding:1px 6px;margin-left:6px;" ' +
+                    'onclick="ppDeleteCustomItem(' + c.id + ', ' + learnerId + ', \'' + escAttr(term.term_type) + '\', ' + term.year + ')">X</button>' +
+                  '</span></div>';
+      });
+    } else {
+      html += '<div style="color:#999;padding:2px 0 6px;">No custom items added yet.</div>';
+    }
+    html += '<div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;">' +
+              '<input id="pp_item_label" type="text" placeholder="Item name (e.g. Excursion)" maxlength="120" ' +
+              'style="font-size:12px;padding:4px;flex:1;min-width:140px;">' +
+              '<input id="pp_item_amount" type="number" step="0.01" min="0" placeholder="Amount" ' +
+              'style="font-size:12px;padding:4px;width:110px;">' +
+              '<button type="button" class="btn btn-sm btn-primary" ' +
+              'onclick="ppAddCustomItem(' + learnerId + ', \'' + escAttr(term.term_type) + '\', ' + term.year + ')">+ Add Item</button>' +
+            '</div>';
+    html += '</div>';
+
 
     html += '<div class="form-group"><label>Amount Paid (₦)</label><input id="pp_amount" type="number" step="0.01" placeholder="0.00"></div>';
     html += '<div class="form-group"><label>Date</label><input id="pp_date" type="date" value="' + new Date().toISOString().slice(0,10) + '"></div>';
@@ -3522,6 +3654,39 @@ html += '<div class="ft">Printed ' + new Date().toLocaleString() + '</div>';
       showToast('Could not record: ' + ((r && r.error) || 'unknown'), 'error');
     }
   }
+
+  // ---- Custom bill items: add / delete (learner_custom_fees) ----
+  // Adds a named extra line to THIS learner's bill for the term,
+  // raising the total. Recomputes the frozen snapshot then reopens
+  // the payment modal so the new Net Bills figure shows immediately.
+  async function ppAddCustomItem(learnerId, termType, year) {
+    const lblEl = document.getElementById('pp_item_label');
+    const amtEl = document.getElementById('pp_item_amount');
+    const label = lblEl ? lblEl.value.trim() : '';
+    const amount = amtEl ? amtEl.value : '';
+    if (!label) { showToast('Enter an item name.', 'warning'); return; }
+    if (!amount || Number(amount) <= 0) { showToast('Enter a positive amount.', 'warning'); return; }
+    startLoader();
+    const r = await window.TIS.addCustomFee(learnerId, termType, year, label, amount);
+    if (!r || !r.ok) { stopLoader(); showToast('Add failed: ' + ((r && r.error) || 'unknown'), 'error'); return; }
+    try { await feeRecomputeSnapshot(learnerId, termType, year); } catch (e) {}
+    stopLoader();
+    showToast('Custom item added.', 'success');
+    openPartPaymentModal(learnerId);
+  }
+  window.ppAddCustomItem = ppAddCustomItem;
+
+  async function ppDeleteCustomItem(id, learnerId, termType, year) {
+    if (!window.confirm('Remove this custom item from the bill?')) return;
+    startLoader();
+    const r = await window.TIS.deleteCustomFee(id);
+    if (!r || !r.ok) { stopLoader(); showToast('Delete failed: ' + ((r && r.error) || 'unknown'), 'error'); return; }
+    try { await feeRecomputeSnapshot(learnerId, termType, year); } catch (e) {}
+    stopLoader();
+    showToast('Custom item removed.', 'success');
+    openPartPaymentModal(learnerId);
+  }
+  window.ppDeleteCustomItem = ppDeleteCustomItem;
 
   // ================================================================
   // Print — A4 or 80mm, section chooser
@@ -3689,13 +3854,19 @@ html += '<div class="ft">Printed ' + new Date().toLocaleString() + '</div>';
       if (fee.registration_fee > 0)  html += rowFn('Registration Fee',  moneyOrDash(fee.registration_fee));
       if (fee.additions)             html += rowFn('Additions',          moneyOrDash(fee.additions));
       if (fee.scholarship)           html += rowFn('Scholarship / Deductions', moneyOrDash(fee.scholarship));
+      if (fee.custom_fees && fee.custom_fees.length) {
+        fee.custom_fees.forEach(function (c) {
+          html += rowFn(c.label, moneyOrDash(c.amount));
+        });
+      }
 
       const visibleLines =
         (fee.tuition || 0) + (fee.other_bills_major || 0) + (fee.other_bills_minor || 0) +
         (fee.books || 0) + (fee.uniform || 0) + (fee.sportswear || 0) + (fee.waist_coat || 0) +
         (fee.registration_fee || 0) +
         (fee.tie || 0) + (fee.extra_lesson || 0) + (fee.special_lesson || 0) +
-        (fee.additions || 0) - (fee.scholarship || 0);
+        (fee.additions || 0) - (fee.scholarship || 0) +
+        (fee.custom_fees || []).reduce(function (a, c) { return a + (Number(c.amount) || 0); }, 0);
 
       html += rowFn('Net Bills (this term)', moneyOrDash(visibleLines));
       html += rowFn('Carried forward B/F', moneyOrDash(fee.balance_bf || 0));
