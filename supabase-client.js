@@ -157,219 +157,92 @@
   // Returns { updated: true/false, old_bill, new_bill }.
   // ----------------------------------------------------------------
   TIS.feeRecalculateFromSchedule = async function (learnerId, termType, year) {
-    try {
-      const sb = await loadSdk();
-      const { data: term, error: tErr } = await sb
-        .from('learner_terms')
+    const sb = await loadSdk();
+    const num = function (v) { return Number(v || 0); };
+    const now = new Date().toISOString();
+
+    // Load the target term
+    const cur = await sb.from('learner_terms')
+      .select('*')
+      .eq('learner_id', learnerId)
+      .eq('term_type', termType)
+      .eq('year', year)
+      .maybeSingle();
+    if (cur.error) return fail(cur.error.message);
+    if (!cur.data) return fail('no term record');
+
+    // Load fee_schedule for this learner's class at this term/year
+    const cls = cur.data.class_name;
+    const sched = await sb.from('fee_schedule')
+      .select('*')
+      .eq('class_name', cls)
+      .eq('term_type', termType)
+      .eq('year', year)
+      .maybeSingle();
+    if (sched.error) return fail(sched.error.message);
+    if (!sched.data) return fail('no_fee_schedule_for_class');
+
+    // Recompute bill from schedule + preserved per-learner state
+    const is1st = (String(termType).toLowerCase() === '1st');
+    const tu = num(sched.data.tuition);
+    const obm = is1st ? num(sched.data.other_bills_major) : 0;
+    const obn = is1st ? num(sched.data.other_bills_minor) : 0;
+    const bk = is1st ? num(sched.data.books) : 0;
+    const uni = is1st ? num(sched.data.uniform) : 0;
+    const sw = is1st ? num(sched.data.sportswear) : 0;
+    const wc = is1st ? num(sched.data.waist_coat) : 0;
+    const ti = is1st ? num(sched.data.tie) : 0;
+    const el = is1st ? num(sched.data.extra_lesson) : 0;
+    const sl = is1st ? num(sched.data.special_lesson) : 0;
+    const reg = is1st ? num(sched.data.registration_fee) : 0;
+
+    const sch = num(cur.data.scholarship);
+    const fsch = num(cur.data.founders_scholarship);
+    const add = num(cur.data.additions);
+    const bf = num(cur.data.balance_bf);
+    const paid = num(cur.data.total_part_payment);
+
+    const bill = tu + obm + obn + bk + uni + sw + wc + ti + el + sl + reg + add - sch - fsch;
+    const cf = bf + bill - paid;
+
+    // Update this term
+    const patch = {
+      tuition: tu, other_bills_major: obm, other_bills_minor: obn,
+      books: bk, uniform: uni, sportswear: sw, waist_coat: wc, tie: ti,
+      extra_lesson: el, special_lesson: sl, registration_fee: reg,
+      bill: bill, balance_cf: cf, updated_at: now
+    };
+    const upd = await sb.from('learner_terms').update(patch)
+      .eq('learner_id', learnerId).eq('term_type', termType).eq('year', year);
+    if (upd.error) return fail(upd.error.message);
+
+    // ============ CASCADE ============
+    // Walk forward: next term's balance_bf = current term's balance_cf
+    // Then recalc next term's balance_cf. And so on.
+    const NEXT = {
+      '1st': { term: '2nd', year: year },
+      '2nd': { term: '3rd', year: year },
+      '3rd': { term: '1st', year: year + 1 }
+    };
+    const n = NEXT[String(termType).toLowerCase()];
+    if (n) {
+      const nextRow = await sb.from('learner_terms')
         .select('*')
         .eq('learner_id', learnerId)
-        .eq('term_type', termType)
-        .eq('year', year)
+        .eq('term_type', n.term)
+        .eq('year', n.year)
         .maybeSingle();
-      if (tErr) return fail(tErr.message);
-      if (!term) return ok({ updated: false, reason: 'no_term_row' });
-
-      const cls = term.class_name;
-      if (!cls) return ok({ updated: false, reason: 'no_class_name_on_term' });
-
-      const { data: sched, error: sErr } = await sb
-        .from('fee_schedule')
-        .select('*')
-        .eq('class_name', cls)
-        .eq('term_type', termType)
-        .eq('year', year)
-        .maybeSingle();
-      if (sErr) return fail(sErr.message);
-      if (!sched) return ok({ updated: false, reason: 'no_fee_schedule_for_class' });
-
-      const num = function (v) { return Number(v || 0); };
-      const is1st = (termType === '1st');
-      const tuition      = num(sched.tuition);
-      const obm          = is1st ? num(sched.other_bills_major) : 0;
-      const obn          = is1st ? num(sched.other_bills_minor) : 0;
-      const books        = is1st ? num(sched.books) : 0;
-      const uniform      = is1st ? num(sched.uniform) : 0;
-      const sportswear   = is1st ? num(sched.sportswear) : 0;
-      const waist_coat   = is1st ? num(sched.waist_coat) : 0;
-      const tie          = is1st ? num(sched.tie) : 0;
-      const extra_lesson = is1st ? num(sched.extra_lesson) : 0;
-      const special_lesson = is1st ? num(sched.special_lesson) : 0;
-      const registration = is1st ? num(sched.registration_fee) : 0;
-
-      // Preserve per-learner state
-      const sch  = num(term.scholarship);
-      const fsch = num(term.founders_scholarship);
-      const add  = num(term.additions);
-      const bf   = num(term.balance_bf);
-      const paid = num(term.total_part_payment);
-
-      const bill = (is1st
-        ? tuition + obm + obn + books + uniform + sportswear + waist_coat + tie + extra_lesson + special_lesson + registration
-        : tuition)
-        + add - sch - fsch;
-      const cf = bf + bill - paid;
-
-      const oldBill = num(term.bill);
-      if (Math.abs(bill - oldBill) < 0.01) {
-        return ok({ updated: false, reason: 'unchanged', old_bill: oldBill, new_bill: bill });
+      if (!nextRow.error && nextRow.data) {
+        // Set next term's balance_bf to this term's balance_cf
+        await sb.from('learner_terms').update({ balance_bf: cf, updated_at: now })
+          .eq('learner_id', learnerId).eq('term_type', n.term).eq('year', n.year);
+        // Recalc next term (recursive — will cascade further)
+        await TIS.feeRecalculateFromSchedule(learnerId, n.term, n.year, { skipCascadeSource: termType + ':' + year });
       }
+    }
 
-      const patch = {
-        tuition: tuition,
-        other_bills_major: obm,
-        other_bills_minor: obn,
-        books: books,
-        uniform: uniform,
-        sportswear: sportswear,
-        waist_coat: waist_coat,
-        tie: tie,
-        extra_lesson: extra_lesson,
-        special_lesson: special_lesson,
-        registration_fee: registration,
-        bill: bill,
-        balance_cf: cf,
-        updated_at: new Date().toISOString()
-      };
-      const { error: upErr } = await sb.from('learner_terms').update(patch)
-        .eq('learner_id', learnerId).eq('term_type', termType).eq('year', year);
-      if (upErr) return fail(upErr.message);
-
-      return ok({ updated: true, old_bill: oldBill, new_bill: bill });
-
-
-
-
-
-
-    } catch (err) { return fail(err); }
-      };
-
-      // ================================================================
-      // [PERF] In-memory caches. Invalidate on writes.
-  // ================================================================
-
-
-  let __activeTermCache = null;
-  let __activeTermCacheTime = 0;
-  const __ACTIVE_TERM_TTL = 30000;  // 30 seconds
-  const __schedCache = {};
-
-  const SUPABASE_URL      = 'https://ndsroviwrfjbgaucajri.supabase.co';
-  const SUPABASE_ANON_KEY = 'sb_publishable_vEa5YAU8ac7pyhCiejkMtw_PMiLDuhI';
-  const SDK_URL           = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
-  const OPERATOR_EMAIL_SUFFIX = '@tis.local';
-
-    const PERMISSION_MODULES = [
-    { key: 'learners',         label: 'Learners',            defaultReadAll: false },
-    { key: 'staff',            label: 'Staff',               defaultReadAll: false },
-    { key: 'attendance',       label: 'Student Attendance',  defaultReadAll: true  },
-    { key: 'staff_attendance', label: 'Staff Attendance',    defaultReadAll: true  },
-    { key: 'broadsheet',       label: 'Broad Sheet',         defaultReadAll: false },
-    { key: 'reports',          label: 'Reports',             defaultReadAll: false },
-    { key: 'results',          label: 'Results',             defaultReadAll: true  },
-    { key: 'calendar',         label: 'Calendar',            defaultReadAll: false },
-    { key: 'classes',          label: 'Classes',             defaultReadAll: false },
-    { key: 'terms',            label: 'Terms & Promotion',   defaultReadAll: false },
-    { key: 'users',            label: 'Users & Permissions', defaultReadAll: false },
-    { key: 'idcards',          label: 'ID Cards',            defaultReadAll: true  },
-    { key: 'cbt',              label: 'CBT',                 defaultReadAll: true  }
-  ];
-  const PERMISSION_ACTIONS = ['read', 'write', 'print'];
-
-  let sbPromise = null;
-
-  function loadSdk() {
-    if (sbPromise) return sbPromise;
-    sbPromise = new Promise(function (resolve, reject) {
-      if (window.supabase && window.supabase.createClient) {
-        try {
-          resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-            global: {
-              fetch: function (url, opts) {
-                const ctrl = new AbortController();
-                const timer = setTimeout(function () { ctrl.abort(); }, 12000);
-                const merged = Object.assign({}, opts || {}, { signal: ctrl.signal });
-                return fetch(url, merged).finally(function () { clearTimeout(timer); });
-              }
-            }
-          }));
-        } catch (e) { reject(e); }
-        return;
-      }
-      const s = document.createElement('script');
-      s.src = SDK_URL;
-      s.async = true;
-      s.crossOrigin = 'anonymous';
-      s.onload = function () {
-        if (!window.supabase || !window.supabase.createClient) {
-          reject(new Error('Supabase SDK loaded but createClient is not available.'));
-          return;
-        }
-        try {
-          resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-            global: {
-              fetch: function (url, opts) {
-                const ctrl = new AbortController();
-                const timer = setTimeout(function () { ctrl.abort(); }, 12000);
-                const merged = Object.assign({}, opts || {}, { signal: ctrl.signal });
-                return fetch(url, merged).finally(function () { clearTimeout(timer); });
-              }
-            }
-          }));
-        } catch (e) { reject(e); }
-      };
-      s.onerror = function () {
-        reject(new Error('Could not load the Supabase SDK. Check your internet connection.'));
-      };
-      document.head.appendChild(s);
-      setTimeout(function () {
-        if (!window.supabase || !window.supabase.createClient) {
-          reject(new Error('Supabase SDK timed out. Please reload the page.'));
-        }
-      }, 15000);
-    });
-    return sbPromise;
-  }
-
-  function ok(data)    { return { ok: true,  data: data }; }
-  function fail(error) {
-    const msg = (error && error.message) ? error.message
-              : (typeof error === 'string') ? error
-              : 'Unknown error';
-    return { ok: false, error: msg };
-  }
-    function toAuthEmail(operatorId) {
-    const id = String(operatorId || '').trim().toLowerCase();
-    return id + OPERATOR_EMAIL_SUFFIX;
-  }
-
-  // ================================================================
-  // [AUTH]
-  // ================================================================
-  TIS.signIn = async function (operatorId, password) {
-    try {
-      const sb = await loadSdk();
-      const email = toAuthEmail(operatorId);
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) return fail(error.message || 'Sign in failed');
-
-      const { data: profile, error: profErr } = await sb
-        .from('users')
-        .select('id, operator_id, name, role, position, avatar_url, is_active, must_change_password, authorities')
-        .eq('id', data.user.id)
-        .single();
-      if (profErr) return fail('Signed in but profile not found: ' + profErr.message);
-      if (profile.is_active === false) {
-        await sb.auth.signOut();
-        return fail('That account is currently inactive.');
-      }
-      try {
-        await sb.from('users').update({ last_login: new Date().toISOString() }).eq('id', data.user.id);
-      } catch (_) {}
-      return ok({ user: data.user, profile });
-    } catch (err) { return fail(err); }
+    return ok({ learner_id: learnerId, term_type: termType, year: year, bill: bill, balance_cf: cf });
+  
   };
 
   TIS.signOut = async function () {
@@ -4115,6 +3988,19 @@
   loadSdk().catch(function (e) {
     console.warn('[TIS] Supabase SDK preload failed:', e.message);
   });
+
+  // AFA bulk helper — one query for all learner_terms of a term+year
+  TIS.listLearnerTerms = async function (termType, year) {
+    try {
+      const sb = await loadSdk();
+      const { data, error } = await sb.from('learner_terms')
+        .select('*')
+        .eq('term_type', termType)
+        .eq('year', year);
+      if (error) return fail(error.message);
+      return ok(data || []);
+    } catch (e) { return fail(e.message); }
+  };
 
   window.TIS = window.TIS || {};
   Object.assign(window.TIS, TIS);
