@@ -3985,11 +3985,7 @@
   // ================================================================
   // Expose + boot
   // ================================================================
-  loadSdk().catch(function (e) {
-    console.warn('[TIS] Supabase SDK preload failed:', e.message);
-  });
-
-  // AFA bulk helper — one query for all learner_terms of a term+year
+  // AFA bulk helper
   TIS.listLearnerTerms = async function (termType, year) {
     try {
       const sb = await loadSdk();
@@ -4001,6 +3997,10 @@
       return ok(data || []);
     } catch (e) { return fail(e.message); }
   };
+
+  loadSdk().catch(function (e) {
+    console.warn('[TIS] Supabase SDK preload failed:', e.message);
+  });
 
   window.TIS = window.TIS || {};
   Object.assign(window.TIS, TIS);
