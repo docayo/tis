@@ -304,18 +304,21 @@
   }
 
   function wire() {
-    document.getElementById('load').onclick = function () { load(); };
-    document.getElementById('refreshBtn').onclick = function () { load(); };
-    document.getElementById('search').oninput = function () { render(); };
-    document.getElementById('showExited').onchange = function (e) { state.showExited = e.target.checked; load(); };
-    document.getElementById('expandAll').onclick = function () { state.expandedClasses = {}; state.learners.forEach(function (l) { state.expandedClasses[l.class_name || 'Unassigned'] = true; }); render(); };
-    document.getElementById('collapseAll').onclick = function () { state.expandedClasses = {}; state.expandedLearners = {}; render(); };
-    document.getElementById('printBtn').onclick = printA4;
-    document.getElementById('csvBtn').onclick = downloadCsv;
-    document.getElementById('syncClassesBtn').onclick = syncClasses;
-    document.getElementById('prepareNextBtn').onclick = prepareNextYear;
-    document.getElementById('cardCollected').onclick = function () { openDrilldown('collected'); };
-    document.getElementById('cardOutstanding').onclick = function () { openDrilldown('outstanding'); };
+    function bind(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); }
+    function bindChange(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('change', fn); }
+    function bindInput(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('input', fn); }
+    bind('load', function () { load(); });
+    bind('refreshBtn', function () { load(); });
+    bindInput('search', function () { render(); });
+    bindChange('showExited', function (e) { state.showExited = e.target.checked; load(); });
+    bind('expandAll', function () { state.expandedClasses = {}; state.learners.forEach(function (l) { state.expandedClasses[l.class_name || 'Unassigned'] = true; }); render(); });
+    bind('collapseAll', function () { state.expandedClasses = {}; state.expandedLearners = {}; render(); });
+    bind('printBtn', printA4);
+    bind('csvBtn', downloadCsv);
+    bind('syncClassesBtn', syncClasses);
+    bind('prepareNextBtn', prepareNextYear);
+    bind('cardCollected', function () { openDrilldown('collected'); });
+    bind('cardOutstanding', function () { openDrilldown('outstanding'); });
     document.getElementById('content').addEventListener('click', function (e) {
       var el = e.target.closest('[data-class-toggle]');
       if (el) { var cn = el.getAttribute('data-class-toggle'); state.expandedClasses[cn] = !state.expandedClasses[cn]; render(); return; }
