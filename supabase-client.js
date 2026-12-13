@@ -5,7 +5,7 @@
 //   Return shape: { ok: true, data } or { ok: false, error }.
 //   Never throw. Never return raw Supabase responses.
 // ================================================================
-// TIS EMIS — SUPABASE CLIENT
+// TIS EMIS ΓÇö SUPABASE CLIENT
 // File: supabase-client.js
 // ================================================================
 // Contents:
@@ -157,92 +157,219 @@
   // Returns { updated: true/false, old_bill, new_bill }.
   // ----------------------------------------------------------------
   TIS.feeRecalculateFromSchedule = async function (learnerId, termType, year) {
-    const sb = await loadSdk();
-    const num = function (v) { return Number(v || 0); };
-    const now = new Date().toISOString();
-
-    // Load the target term
-    const cur = await sb.from('learner_terms')
-      .select('*')
-      .eq('learner_id', learnerId)
-      .eq('term_type', termType)
-      .eq('year', year)
-      .maybeSingle();
-    if (cur.error) return fail(cur.error.message);
-    if (!cur.data) return fail('no term record');
-
-    // Load fee_schedule for this learner's class at this term/year
-    const cls = cur.data.class_name;
-    const sched = await sb.from('fee_schedule')
-      .select('*')
-      .eq('class_name', cls)
-      .eq('term_type', termType)
-      .eq('year', year)
-      .maybeSingle();
-    if (sched.error) return fail(sched.error.message);
-    if (!sched.data) return fail('no_fee_schedule_for_class');
-
-    // Recompute bill from schedule + preserved per-learner state
-    const is1st = (String(termType).toLowerCase() === '1st');
-    const tu = num(sched.data.tuition);
-    const obm = is1st ? num(sched.data.other_bills_major) : 0;
-    const obn = is1st ? num(sched.data.other_bills_minor) : 0;
-    const bk = is1st ? num(sched.data.books) : 0;
-    const uni = is1st ? num(sched.data.uniform) : 0;
-    const sw = is1st ? num(sched.data.sportswear) : 0;
-    const wc = is1st ? num(sched.data.waist_coat) : 0;
-    const ti = is1st ? num(sched.data.tie) : 0;
-    const el = is1st ? num(sched.data.extra_lesson) : 0;
-    const sl = is1st ? num(sched.data.special_lesson) : 0;
-    const reg = is1st ? num(sched.data.registration_fee) : 0;
-
-    const sch = num(cur.data.scholarship);
-    const fsch = num(cur.data.founders_scholarship);
-    const add = num(cur.data.additions);
-    const bf = num(cur.data.balance_bf);
-    const paid = num(cur.data.total_part_payment);
-
-    const bill = tu + obm + obn + bk + uni + sw + wc + ti + el + sl + reg + add - sch - fsch;
-    const cf = bf + bill - paid;
-
-    // Update this term
-    const patch = {
-      tuition: tu, other_bills_major: obm, other_bills_minor: obn,
-      books: bk, uniform: uni, sportswear: sw, waist_coat: wc, tie: ti,
-      extra_lesson: el, special_lesson: sl, registration_fee: reg,
-      bill: bill, balance_cf: cf, updated_at: now
-    };
-    const upd = await sb.from('learner_terms').update(patch)
-      .eq('learner_id', learnerId).eq('term_type', termType).eq('year', year);
-    if (upd.error) return fail(upd.error.message);
-
-    // ============ CASCADE ============
-    // Walk forward: next term's balance_bf = current term's balance_cf
-    // Then recalc next term's balance_cf. And so on.
-    const NEXT = {
-      '1st': { term: '2nd', year: year },
-      '2nd': { term: '3rd', year: year },
-      '3rd': { term: '1st', year: year + 1 }
-    };
-    const n = NEXT[String(termType).toLowerCase()];
-    if (n) {
-      const nextRow = await sb.from('learner_terms')
+    try {
+      const sb = await loadSdk();
+      const { data: term, error: tErr } = await sb
+        .from('learner_terms')
         .select('*')
         .eq('learner_id', learnerId)
-        .eq('term_type', n.term)
-        .eq('year', n.year)
+        .eq('term_type', termType)
+        .eq('year', year)
         .maybeSingle();
-      if (!nextRow.error && nextRow.data) {
-        // Set next term's balance_bf to this term's balance_cf
-        await sb.from('learner_terms').update({ balance_bf: cf, updated_at: now })
-          .eq('learner_id', learnerId).eq('term_type', n.term).eq('year', n.year);
-        // Recalc next term (recursive — will cascade further)
-        await TIS.feeRecalculateFromSchedule(learnerId, n.term, n.year, { skipCascadeSource: termType + ':' + year });
-      }
-    }
+      if (tErr) return fail(tErr.message);
+      if (!term) return ok({ updated: false, reason: 'no_term_row' });
 
-    return ok({ learner_id: learnerId, term_type: termType, year: year, bill: bill, balance_cf: cf });
-  
+      const cls = term.class_name;
+      if (!cls) return ok({ updated: false, reason: 'no_class_name_on_term' });
+
+      const { data: sched, error: sErr } = await sb
+        .from('fee_schedule')
+        .select('*')
+        .eq('class_name', cls)
+        .eq('term_type', termType)
+        .eq('year', year)
+        .maybeSingle();
+      if (sErr) return fail(sErr.message);
+      if (!sched) return ok({ updated: false, reason: 'no_fee_schedule_for_class' });
+
+      const num = function (v) { return Number(v || 0); };
+      const is1st = (termType === '1st');
+      const tuition      = num(sched.tuition);
+      const obm          = is1st ? num(sched.other_bills_major) : 0;
+      const obn          = is1st ? num(sched.other_bills_minor) : 0;
+      const books        = is1st ? num(sched.books) : 0;
+      const uniform      = is1st ? num(sched.uniform) : 0;
+      const sportswear   = is1st ? num(sched.sportswear) : 0;
+      const waist_coat   = is1st ? num(sched.waist_coat) : 0;
+      const tie          = is1st ? num(sched.tie) : 0;
+      const extra_lesson = is1st ? num(sched.extra_lesson) : 0;
+      const special_lesson = is1st ? num(sched.special_lesson) : 0;
+      const registration = is1st ? num(sched.registration_fee) : 0;
+
+      // Preserve per-learner state
+      const sch  = num(term.scholarship);
+      const fsch = num(term.founders_scholarship);
+      const add  = num(term.additions);
+      const bf   = num(term.balance_bf);
+      const paid = num(term.total_part_payment);
+
+      const bill = (is1st
+        ? tuition + obm + obn + books + uniform + sportswear + waist_coat + tie + extra_lesson + special_lesson + registration
+        : tuition)
+        + add - sch - fsch;
+      const cf = bf + bill - paid;
+
+      const oldBill = num(term.bill);
+      if (Math.abs(bill - oldBill) < 0.01) {
+        return ok({ updated: false, reason: 'unchanged', old_bill: oldBill, new_bill: bill });
+      }
+
+      const patch = {
+        tuition: tuition,
+        other_bills_major: obm,
+        other_bills_minor: obn,
+        books: books,
+        uniform: uniform,
+        sportswear: sportswear,
+        waist_coat: waist_coat,
+        tie: tie,
+        extra_lesson: extra_lesson,
+        special_lesson: special_lesson,
+        registration_fee: registration,
+        bill: bill,
+        balance_cf: cf,
+        updated_at: new Date().toISOString()
+      };
+      const { error: upErr } = await sb.from('learner_terms').update(patch)
+        .eq('learner_id', learnerId).eq('term_type', termType).eq('year', year);
+      if (upErr) return fail(upErr.message);
+
+      return ok({ updated: true, old_bill: oldBill, new_bill: bill });
+
+
+
+
+
+
+    } catch (err) { return fail(err); }
+      };
+
+      // ================================================================
+      // [PERF] In-memory caches. Invalidate on writes.
+  // ================================================================
+
+
+  let __activeTermCache = null;
+  let __activeTermCacheTime = 0;
+  const __ACTIVE_TERM_TTL = 30000;  // 30 seconds
+  const __schedCache = {};
+
+  const SUPABASE_URL      = 'https://ndsroviwrfjbgaucajri.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_vEa5YAU8ac7pyhCiejkMtw_PMiLDuhI';
+  const SDK_URL           = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+  const OPERATOR_EMAIL_SUFFIX = '@tis.local';
+
+    const PERMISSION_MODULES = [
+    { key: 'learners',         label: 'Learners',            defaultReadAll: false },
+    { key: 'staff',            label: 'Staff',               defaultReadAll: false },
+    { key: 'attendance',       label: 'Student Attendance',  defaultReadAll: true  },
+    { key: 'staff_attendance', label: 'Staff Attendance',    defaultReadAll: true  },
+    { key: 'broadsheet',       label: 'Broad Sheet',         defaultReadAll: false },
+    { key: 'reports',          label: 'Reports',             defaultReadAll: false },
+    { key: 'results',          label: 'Results',             defaultReadAll: true  },
+    { key: 'calendar',         label: 'Calendar',            defaultReadAll: false },
+    { key: 'classes',          label: 'Classes',             defaultReadAll: false },
+    { key: 'terms',            label: 'Terms & Promotion',   defaultReadAll: false },
+    { key: 'users',            label: 'Users & Permissions', defaultReadAll: false },
+    { key: 'idcards',          label: 'ID Cards',            defaultReadAll: true  },
+    { key: 'cbt',              label: 'CBT',                 defaultReadAll: true  }
+  ];
+  const PERMISSION_ACTIONS = ['read', 'write', 'print'];
+
+  let sbPromise = null;
+
+  function loadSdk() {
+    if (sbPromise) return sbPromise;
+    sbPromise = new Promise(function (resolve, reject) {
+      if (window.supabase && window.supabase.createClient) {
+        try {
+          resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+            global: {
+              fetch: function (url, opts) {
+                const ctrl = new AbortController();
+                const timer = setTimeout(function () { ctrl.abort(); }, 12000);
+                const merged = Object.assign({}, opts || {}, { signal: ctrl.signal });
+                return fetch(url, merged).finally(function () { clearTimeout(timer); });
+              }
+            }
+          }));
+        } catch (e) { reject(e); }
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = SDK_URL;
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.onload = function () {
+        if (!window.supabase || !window.supabase.createClient) {
+          reject(new Error('Supabase SDK loaded but createClient is not available.'));
+          return;
+        }
+        try {
+          resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+            global: {
+              fetch: function (url, opts) {
+                const ctrl = new AbortController();
+                const timer = setTimeout(function () { ctrl.abort(); }, 12000);
+                const merged = Object.assign({}, opts || {}, { signal: ctrl.signal });
+                return fetch(url, merged).finally(function () { clearTimeout(timer); });
+              }
+            }
+          }));
+        } catch (e) { reject(e); }
+      };
+      s.onerror = function () {
+        reject(new Error('Could not load the Supabase SDK. Check your internet connection.'));
+      };
+      document.head.appendChild(s);
+      setTimeout(function () {
+        if (!window.supabase || !window.supabase.createClient) {
+          reject(new Error('Supabase SDK timed out. Please reload the page.'));
+        }
+      }, 15000);
+    });
+    return sbPromise;
+  }
+
+  function ok(data)    { return { ok: true,  data: data }; }
+  function fail(error) {
+    const msg = (error && error.message) ? error.message
+              : (typeof error === 'string') ? error
+              : 'Unknown error';
+    return { ok: false, error: msg };
+  }
+    function toAuthEmail(operatorId) {
+    const id = String(operatorId || '').trim().toLowerCase();
+    return id + OPERATOR_EMAIL_SUFFIX;
+  }
+
+  // ================================================================
+  // [AUTH]
+  // ================================================================
+  TIS.signIn = async function (operatorId, password) {
+    try {
+      const sb = await loadSdk();
+      const email = toAuthEmail(operatorId);
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return fail(error.message || 'Sign in failed');
+
+      const { data: profile, error: profErr } = await sb
+        .from('users')
+        .select('id, operator_id, name, role, position, avatar_url, is_active, must_change_password, authorities')
+        .eq('id', data.user.id)
+        .single();
+      if (profErr) return fail('Signed in but profile not found: ' + profErr.message);
+      if (profile.is_active === false) {
+        await sb.auth.signOut();
+        return fail('That account is currently inactive.');
+      }
+      try {
+        await sb.from('users').update({ last_login: new Date().toISOString() }).eq('id', data.user.id);
+      } catch (_) {}
+      return ok({ user: data.user, profile });
+    } catch (err) { return fail(err); }
   };
 
   TIS.signOut = async function () {
@@ -345,7 +472,7 @@
       if (error) return fail(error.message);
 
       // AutoCreateTerm-2026-11-24: new learners get their class fee row immediately.
-      // Without this, learners show ₦0 bill until first payment attempt.
+      // Without this, learners show Γéª0 bill until first payment attempt.
       let __termRow = null;
       let __termErr = null;
       try {
@@ -422,9 +549,9 @@
   };
 
   // ================================================================
-  // [LEARNER SCAN] — records a learner present for a single day.
-  //   First scan of the day → '\'   (morning)
-  //   Second scan same day  → '\ /' (both)
+  // [LEARNER SCAN] ΓÇö records a learner present for a single day.
+  //   First scan of the day ΓåÆ '\'   (morning)
+  //   Second scan same day  ΓåÆ '\ /' (both)
   //   If already '\ /', returns { noop: true }.
   //   Returns { mark, action } where action is
   //     'morning' | 'afternoon' | 'already-both'.
@@ -474,9 +601,9 @@
   };
 
   // ================================================================
-  // [VISITS] — visitor card scans.
-  //   First scan of the day for a card_code → INSERT with time_in.
-  //   Second scan same day for the same card_code → UPDATE time_out.
+  // [VISITS] ΓÇö visitor card scans.
+  //   First scan of the day for a card_code ΓåÆ INSERT with time_in.
+  //   Second scan same day for the same card_code ΓåÆ UPDATE time_out.
   //   Returns { action: 'check-in' | 'check-out', row }.
   // ================================================================
   TIS.recordVisitorScan = async function (payload) {
@@ -536,7 +663,7 @@
     } catch (err) { return fail(err); }
   };
   // ================================================================
-      // [SCAN EVENTS] — audit log of every scan.
+      // [SCAN EVENTS] ΓÇö audit log of every scan.
   //   Best-effort write; a failure here must never block the scan.
   // ================================================================
   TIS.logScanEvent = async function (event) {
@@ -561,7 +688,7 @@
   };
 
   // ================================================================
-  // [RESULTS_VIEWS] — audit log of every public results-page lookup.
+  // [RESULTS_VIEWS] ΓÇö audit log of every public results-page lookup.
   //   Best-effort. Never throws. Never blocks the page.
   // ================================================================
   TIS.logResultsView = async function (entry) {
@@ -598,11 +725,11 @@
   };
 
   // ================================================================
-  // [FEE_SCHEDULE] — class-wide bill per class × term × year.
-  //   listFeeSchedule(year?, term?)      — filter, or all if omitted
-  //   getFeeScheduleRow(cls, term, year) — one row
-  //   upsertFeeSchedule(row)             — insert or update one row
-  //   deleteFeeSchedule(id)              — remove one row
+  // [FEE_SCHEDULE] ΓÇö class-wide bill per class ├ù term ├ù year.
+  //   listFeeSchedule(year?, term?)      ΓÇö filter, or all if omitted
+  //   getFeeScheduleRow(cls, term, year) ΓÇö one row
+  //   upsertFeeSchedule(row)             ΓÇö insert or update one row
+  //   deleteFeeSchedule(id)              ΓÇö remove one row
   // ================================================================
   TIS.listFeeSchedule = async function (year, termType) {
     try {
@@ -676,25 +803,25 @@
     } catch (err) { return fail(err); }
   };
   // ================================================================
-  // [FEE_EXTRAS] — the seven optional items on a class bill.
+  // [FEE_EXTRAS] ΓÇö the seven optional items on a class bill.
   // Reads the class's row from fee_schedule and returns just the
   // extras slice, ordered the way the office prints them.
   // Used by the prospect sheet and the report card fee block.
   // ================================================================
   // ================================================================
-  // [FEE_EXTRAS] — the seven optional items on a class bill.
+  // [FEE_EXTRAS] ΓÇö the seven optional items on a class bill.
   // Reads the class's row from fee_schedule and returns just the
   // extras slice, ordered the way the office prints them.
   // Used by the prospect sheet and the report card fee block.
   //
   // Column-to-key mapping is one-to-one, in print order:
-  //   registration_fee → Registration Fee
-  //   uniform          → Uniform
-  //   sportswear       → Sportswear
-  //   waist_coat       → Waist Coat
-  //   tie              → Tie
-  //   extra_lesson     → Extra Lesson (3:00 – 4:30)
-  //   special_lesson   → Special Lesson (4:30 – 5:30)
+  //   registration_fee ΓåÆ Registration Fee
+  //   uniform          ΓåÆ Uniform
+  //   sportswear       ΓåÆ Sportswear
+  //   waist_coat       ΓåÆ Waist Coat
+  //   tie              ΓåÆ Tie
+  //   extra_lesson     ΓåÆ Extra Lesson (3:00 ΓÇô 4:30)
+  //   special_lesson   ΓåÆ Special Lesson (4:30 ΓÇô 5:30)
   // ================================================================
   TIS.getFeeExtrasForClass = async function (className, termType, year) {
     try {
@@ -707,15 +834,15 @@
         { item_key: 'sportswear',       item_label: 'Sportswear',                     default_amount: Number(row.sportswear       || 0), sort_order: 30, default_on: true },
         { item_key: 'waist_coat',       item_label: 'Waist Coat',                     default_amount: Number(row.waist_coat       || 0), sort_order: 40, default_on: true },
         { item_key: 'tie',              item_label: 'Tie',                            default_amount: Number(row.tie              || 0), sort_order: 50, default_on: true },
-        { item_key: 'extra_lesson',     item_label: 'Extra Lesson (3:00 – 4:30)',     default_amount: Number(row.extra_lesson     || 0), sort_order: 60, default_on: true },
-        { item_key: 'special_lesson',   item_label: 'Special Lesson (4:30 – 5:30)',   default_amount: Number(row.special_lesson   || 0), sort_order: 70, default_on: true }
+        { item_key: 'extra_lesson',     item_label: 'Extra Lesson (3:00 ΓÇô 4:30)',     default_amount: Number(row.extra_lesson     || 0), sort_order: 60, default_on: true },
+        { item_key: 'special_lesson',   item_label: 'Special Lesson (4:30 ΓÇô 5:30)',   default_amount: Number(row.special_lesson   || 0), sort_order: 70, default_on: true }
       ];
       return ok(extras);
     } catch (err) { return fail(err); }
   };
 
   // ================================================================
-  // [PROSPECT FEE PREVIEW] — the class bill + extras for one
+  // [PROSPECT FEE PREVIEW] ΓÇö the class bill + extras for one
   // proposed class, term, year. Feeds the Add-Prospect preview
   // modal and the 80mm prospect sheet.
   //
@@ -753,8 +880,8 @@
             { item_key: 'sportswear',       item_label: 'Sportswear',                     default_amount: Number(sr.data.sportswear       || 0), sort_order: 30, default_on: true },
             { item_key: 'waist_coat',       item_label: 'Waist Coat',                     default_amount: Number(sr.data.waist_coat       || 0), sort_order: 40, default_on: true },
             { item_key: 'tie',              item_label: 'Tie',                            default_amount: Number(sr.data.tie              || 0), sort_order: 50, default_on: true },
-            { item_key: 'extra_lesson',     item_label: 'Extra Lesson (3:00 – 4:30)',     default_amount: Number(sr.data.extra_lesson     || 0), sort_order: 60, default_on: true },
-            { item_key: 'special_lesson',   item_label: 'Special Lesson (4:30 – 5:30)',   default_amount: Number(sr.data.special_lesson   || 0), sort_order: 70, default_on: true }
+            { item_key: 'extra_lesson',     item_label: 'Extra Lesson (3:00 ΓÇô 4:30)',     default_amount: Number(sr.data.extra_lesson     || 0), sort_order: 60, default_on: true },
+            { item_key: 'special_lesson',   item_label: 'Special Lesson (4:30 ΓÇô 5:30)',   default_amount: Number(sr.data.special_lesson   || 0), sort_order: 70, default_on: true }
           ];
           out.extras_total = out.extras.reduce(function (s, e) { return s + e.default_amount; }, 0);
         }
@@ -774,12 +901,12 @@
   };
 
   // ================================================================
-  // [FEE_ADJUSTMENTS] — per-learner additions and deductions.
-  //   listFeeAdjustments(year?, term?)  — filter, or all if omitted
-  //   getFeeAdjustment(learnerId,term,year) — one row
-  //   listFeeAdjustmentsForLearners(ids, term, year) — many rows
-  //   upsertFeeAdjustment(row)          — insert or update one row
-  //   deleteFeeAdjustment(id)           — remove one row
+  // [FEE_ADJUSTMENTS] ΓÇö per-learner additions and deductions.
+  //   listFeeAdjustments(year?, term?)  ΓÇö filter, or all if omitted
+  //   getFeeAdjustment(learnerId,term,year) ΓÇö one row
+  //   listFeeAdjustmentsForLearners(ids, term, year) ΓÇö many rows
+  //   upsertFeeAdjustment(row)          ΓÇö insert or update one row
+  //   deleteFeeAdjustment(id)           ΓÇö remove one row
   // ================================================================
   TIS.listFeeAdjustments = async function (year, termType) {
     try {
@@ -867,7 +994,7 @@
     } catch (err) { return fail(err); }
   };
     // ================================================================
-  // [FEE_LEARNER_OVERRIDES] — per-learner removed lines.
+  // [FEE_LEARNER_OVERRIDES] ΓÇö per-learner removed lines.
   //   A row means "this line is removed for this learner in this
   //   term". Absence means "still charged at class-bill value".
   // ================================================================
@@ -1004,7 +1131,7 @@
     } catch (err) { return fail(err); }
   }
 
-  // Added 2026-11-02 — statutory item X / restore support
+  // Added 2026-11-02 ΓÇö statutory item X / restore support
   TIS.upsertFeeLearnerItemOverride = async function (row) {
     try {
       const sb = await loadSdk();
@@ -1013,7 +1140,7 @@
         .select()
         .maybeSingle();
       if (error) {
-        // Duplicate (unique constraint violation) — treat as success, row already exists
+        // Duplicate (unique constraint violation) ΓÇö treat as success, row already exists
         if (error.code === '23505' || /duplicate|already exists/i.test(error.message || '')) {
           return ok({ already_exists: true });
         }
@@ -1251,14 +1378,14 @@
     } catch (err) { return fail(err && err.message ? err.message : String(err)); }
   };
     // ================================================================
-  // [FEE_ADVANCE] — copy one term's class bills and per-learner
+  // [FEE_ADVANCE] ΓÇö copy one term's class bills and per-learner
   // adjustments into another term. Used when a new term becomes
   // active and the office confirms the advance.
   //
   //   options = {
   //     fromTerm, fromYear,
   //     toTerm, toYear,
-  //     include:         { tuition:true, uniform:false, ... },  // false → column omitted
+  //     include:         { tuition:true, uniform:false, ... },  // false ΓåÆ column omitted
   //     copyAdjustments: true | false,
   //     actor:           'Operator name'
   //   }
@@ -1385,7 +1512,7 @@
           actor_name:  opt.actor || 'Operator',
           action:      'fees.advance',
           entity_type: 'fee_schedule',
-          entity_id:   fromTerm + ' ' + fromYear + ' → ' + toTerm + ' ' + toYear,
+          entity_id:   fromTerm + ' ' + fromYear + ' ΓåÆ ' + toTerm + ' ' + toYear,
           entity_name: 'Fee advance',
           before:      { fromTerm: fromTerm, fromYear: fromYear, classes: srcRows.length },
           after:       {
@@ -1394,7 +1521,7 @@
             adjustmentsCopied: adjustmentsCopied,
             adjustmentsSkipped: adjustmentsSkipped.length
           },
-          notes: 'Advance ' + fromTerm + ' ' + fromYear + ' → ' + toTerm + ' ' + toYear
+          notes: 'Advance ' + fromTerm + ' ' + fromYear + ' ΓåÆ ' + toTerm + ' ' + toYear
         });
       } catch (e) { /* audit failure must not block */ }
 
@@ -1408,7 +1535,7 @@
     } catch (err) { return fail(err); }
   };
   // ================================================================
-  // [AUDIT LOG] — record every operator write, with before/after
+  // [AUDIT LOG] ΓÇö record every operator write, with before/after
   //   snapshots so changes can be reviewed and (if safe) reversed.
   //   Best-effort: never blocks the underlying operation.
   // ================================================================
@@ -1515,15 +1642,15 @@
   // the given exclude term. Used to compute "Brought Forward" for the
   // Learner Attendance register.
   //
-  //   term_type ordering:  1st → 2nd → 3rd
+  //   term_type ordering:  1st ΓåÆ 2nd ΓåÆ 3rd
   //   mark values:         'O O' = 0  |  '\' = 1  |  '/' = 1  |  '\ /' = 2
   //
   // Params:
-  //   learnerIds        — array of learner UUIDs (or numeric ids) present in
+  //   learnerIds        ΓÇö array of learner UUIDs (or numeric ids) present in
   //                       the register you are viewing.
-  //   academicYearStart — the integer year of the CURRENT term
+  //   academicYearStart ΓÇö the integer year of the CURRENT term
   //                       (e.g. 2026 for 1ST TERM 2026/2027).
-  //   excludeTermType   — '1st' | '2nd' | '3rd' — the current term. Terms
+  //   excludeTermType   ΓÇö '1st' | '2nd' | '3rd' ΓÇö the current term. Terms
   //                       before this one (within the same year) are summed.
   TIS.getAttendanceTotalsInAcademicYear = async function (learnerIds, academicYearStart, excludeTermType) {
     try {
@@ -1536,7 +1663,7 @@
       const priorTermTypes = Object.keys(ORDER).filter(function (t) {
         return ORDER[t] < curRank;
       });
-      if (priorTermTypes.length === 0) return ok({});   // 1st term → no B/F
+      if (priorTermTypes.length === 0) return ok({});   // 1st term ΓåÆ no B/F
 
       // Fetch attendance rows for this academic year's prior terms.
       const { data, error } = await sb
@@ -1555,7 +1682,7 @@
         if (m === '\\')        totals[id] += 1;
         else if (m === '/')    totals[id] += 1;
         else if (m === '\\ /') totals[id] += 2;
-        // 'O O' → 0
+        // 'O O' ΓåÆ 0
       });
       return ok(totals);
     } catch (err) { return fail(err); }
@@ -1563,7 +1690,7 @@
   // ================================================================
   // Records a part payment against a learner's term row.
   //
-  //   netBillsForSnapshot — optional. The true net class bill for the
+  //   netBillsForSnapshot ΓÇö optional. The true net class bill for the
   //     term, computed live from the fee picture. On the FIRST payment
   //     for this term, this value is stored in the learner_terms row
   //     so that every later read (locked snapshot) sees the correct
@@ -1632,7 +1759,7 @@
         if (fromCaller > 0) {
           frozenBill = fromCaller;
         } else {
-          // Caller did not pass a bill — rebuild from the live class bill
+          // Caller did not pass a bill ΓÇö rebuild from the live class bill
           // and adjustments, minus per-learner overrides.
           try {
             const learnerR = await TIS.getLearner(learnerId);
@@ -1813,7 +1940,7 @@
         marksByDate[date][lid] = r.mark;
       });
 
-      // ---- 6. Local date helper — no UTC shift ----
+      // ---- 6. Local date helper ΓÇö no UTC shift ----
       function localISO(d) {
         return d.getFullYear() + '-' +
                String(d.getMonth() + 1).padStart(2, '0') + '-' +
@@ -2082,7 +2209,7 @@
   };
 
   // ================================================================
-  // [STORAGE] — public bucket "TISAssets"
+  // [STORAGE] ΓÇö public bucket "TISAssets"
   //   Folder layout:
   //     TISAssets/                          shared brand assets
   //     TISAssets/learners/<PIN>.png        one file per learner
@@ -2209,7 +2336,7 @@
   };
 
   // ================================================================
-  // [STAFF_ATTENDANCE_DAILY] — new module for the redesigned
+  // [STAFF_ATTENDANCE_DAILY] ΓÇö new module for the redesigned
   // Staff Attendance tab. One method per action.
   // ================================================================
 
@@ -2575,7 +2702,7 @@
     } catch (err) { return fail(err); }
   };
   // ================================================================
-  // [QR] — snake_case columns
+  // [QR] ΓÇö snake_case columns
   // ================================================================
   TIS.getActiveQRToken = async function () {
     try {
@@ -2813,7 +2940,7 @@
         const sched = cls ? schedByClass[cls] : null;
 
         // Populate bill from fee schedule for target term.
-        // 1st term → full bill; 2nd/3rd term → tuition only (matches offline __createInitialTermRow).
+        // 1st term ΓåÆ full bill; 2nd/3rd term ΓåÆ tuition only (matches offline __createInitialTermRow).
         const tuition       = num(sched && sched.tuition);
         const obm           = is1st ? num(sched && sched.other_bills_major) : 0;
         const obn           = is1st ? num(sched && sched.other_bills_minor) : 0;
@@ -3018,7 +3145,7 @@
   };
 
   // ================================================================
-  // [CLASS_SUBJECTS] — read and write the slot map per class
+  // [CLASS_SUBJECTS] ΓÇö read and write the slot map per class
   //   Slot numbers 1..18 (extendable). A slot can be empty (unused)
   //   or bound to one subject_code.
   // ================================================================
@@ -3079,7 +3206,7 @@
   };
 
   // ================================================================
-  // [SCORES] — read and write the CBT scores table
+  // [SCORES] ΓÇö read and write the CBT scores table
   // ================================================================
    TIS.getScoresForLearners = async function (learnerIds, termType, year) {
     try {
@@ -3166,7 +3293,7 @@
         else if (m === '\\ /') present += 2;
       });
 
-      // "Times opened" — count school days in the term from the calendar.
+      // "Times opened" ΓÇö count school days in the term from the calendar.
       let opened = 0;
       try {
         const termQ = await sb
@@ -3212,12 +3339,12 @@
       const y = Number(year);
 
       // Which calendar row carries the NEXT term's resumption?
-      //   1st term of year N → look for RESUMPTION (SECOND TERM) in year N / N+1
-      //   2nd term of year N → look for RESUMPTION (THIRD TERM)  in year N / N+1
-      //   3rd term of year N → look for RESUMPTION (FIRST TERM)  in year N+1 / N+2
+      //   1st term of year N ΓåÆ look for RESUMPTION (SECOND TERM) in year N / N+1
+      //   2nd term of year N ΓåÆ look for RESUMPTION (THIRD TERM)  in year N / N+1
+      //   3rd term of year N ΓåÆ look for RESUMPTION (FIRST TERM)  in year N+1 / N+2
       //
       // The academic_year column is stored as "YYYY/YYYY" (e.g. "2026/2027").
-      // No dates are hard-coded — the search key is the calendar tag itself,
+      // No dates are hard-coded ΓÇö the search key is the calendar tag itself,
       // so a future calendar upload with the same tags will be found.
       let key, academicYear;
       if (termType === '1st') {
@@ -3274,7 +3401,7 @@
   };
 
   // ================================================================
-  // [REPORT_RATINGS] — psychomotor + comments per learner × term
+  // [REPORT_RATINGS] ΓÇö psychomotor + comments per learner ├ù term
   // ================================================================
   TIS.getReportRatings = async function (learnerId, termType, year) {
     try {
@@ -3306,7 +3433,7 @@
   };
 
   // ================================================================
-  // [COMMENT_BANK] — read and pick
+  // [COMMENT_BANK] ΓÇö read and pick
   // ================================================================
   TIS.getCommentBank = async function (field, band) {
     try {
@@ -3381,7 +3508,7 @@
   };
 
   // ================================================================
-  // [RATINGS] — helper that maps a score band to a descriptive band
+  // [RATINGS] ΓÇö helper that maps a score band to a descriptive band
   //   Used by both auto-assign and the renderer.
   // ================================================================
   TIS.bandForAverage = function (average) {
@@ -3446,7 +3573,7 @@
     try {
       const sb = await loadSdk();
 
-      // Step 1 — look up the real UUID from the operator_id.
+      // Step 1 ΓÇö look up the real UUID from the operator_id.
       const lookup = await sb
         .from('users')
         .select('id')
@@ -3457,7 +3584,7 @@
         return fail('No user found with operator_id "' + id + '"');
       }
 
-      // Step 2 — update by UUID only. This avoids Postgres trying to
+      // Step 2 ΓÇö update by UUID only. This avoids Postgres trying to
       // cast a value like "03" to the uuid column, which is what threw
       // the "invalid input syntax for type uuid" error.
       const uuid = lookup.data.id;
@@ -3831,7 +3958,7 @@
     } catch (err) { return fail(err); }
   };
     // ================================================================
-  // [CBT] — Question bank and timetable (admin, portal side).
+  // [CBT] ΓÇö Question bank and timetable (admin, portal side).
   //   The exam runs on the LAN server. These methods only manage
   //   the content before exam day.
   // ================================================================
@@ -3985,19 +4112,6 @@
   // ================================================================
   // Expose + boot
   // ================================================================
-  // AFA bulk helper
-  TIS.listLearnerTerms = async function (termType, year) {
-    try {
-      const sb = await loadSdk();
-      const { data, error } = await sb.from('learner_terms')
-        .select('*')
-        .eq('term_type', termType)
-        .eq('year', year);
-      if (error) return fail(error.message);
-      return ok(data || []);
-    } catch (e) { return fail(e.message); }
-  };
-
   loadSdk().catch(function (e) {
     console.warn('[TIS] Supabase SDK preload failed:', e.message);
   });
