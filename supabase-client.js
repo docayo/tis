@@ -1069,6 +1069,55 @@
     } catch (err) { return fail(err && err.message ? err.message : String(err)); }
   };
 
+  // ---- learner_additions (mirror of offline recalcTerm ledger) ----
+  TIS.listLearnerAdditions = async function (learnerId, termType, year) {
+    try {
+      const sb = await loadSdk();
+      const { data, error } = await sb
+        .from('learner_additions')
+        .select('id, label, amount, created_at')
+        .eq('learner_id', learnerId)
+        .eq('term_type', termType)
+        .eq('year', year)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true });
+      if (error) return fail(error.message);
+      return ok(data || []);
+    } catch (err) { return fail(err && err.message ? err.message : String(err)); }
+  };
+
+  TIS.addLearnerAddition = async function (learnerId, termType, year, label, amount) {
+    try {
+      const lbl = String(label || '').trim();
+      const amt = Number(String(amount).replace(/[^0-9.\-]/g, '')) || 0;
+      if (!lbl) return fail('Label is required.');
+      if (amt <= 0) return fail('Amount must be greater than zero.');
+      const sb = await loadSdk();
+      const { data, error } = await sb
+        .from('learner_additions')
+        .insert({
+          learner_id: learnerId,
+          term_type: termType,
+          year: year,
+          label: lbl.slice(0, 120),
+          amount: amt
+        })
+        .select()
+        .single();
+      if (error) return fail(error.message);
+      return ok(data);
+    } catch (err) { return fail(err && err.message ? err.message : String(err)); }
+  };
+
+  TIS.deleteLearnerAddition = async function (id) {
+    try {
+      const sb = await loadSdk();
+      const { error } = await sb.from('learner_additions').delete().eq('id', id);
+      if (error) return fail(error.message);
+      return ok({ id: id });
+    } catch (err) { return fail(err && err.message ? err.message : String(err)); }
+  };
+
   TIS.deleteCustomFee = async function (id) {
     try {
       const sb = await loadSdk();
