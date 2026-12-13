@@ -4116,7 +4116,20 @@
     console.warn('[TIS] Supabase SDK preload failed:', e.message);
   });
 
-  window.TIS = window.TIS || {};
+  // AFA bulk helper — added 2026-12-13
+  TIS.listLearnerTerms = async function (termType, year) {
+    try {
+      const sb = await loadSdk();
+      const { data, error } = await sb.from('learner_terms')
+        .select('*')
+        .eq('term_type', termType)
+        .eq('year', year);
+      if (error) return fail(error.message);
+      return ok(data || []);
+    } catch (e) { return fail(e.message); }
+  };
+
+    window.TIS = window.TIS || {};
   Object.assign(window.TIS, TIS);
   console.log('[TIS] Supabase client ready with', Object.keys(TIS).length, 'methods.');
 
