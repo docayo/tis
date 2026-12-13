@@ -66,6 +66,7 @@
 
   async function populateYears() {
     var sel = document.getElementById('year');
+    if (!sel) return;
     var years = [];
     try {
       var tr = await window.TIS.listTerms();
@@ -74,11 +75,10 @@
         tr.data.forEach(function (r) { if (r && r.year && !seen[r.year]) { seen[r.year] = true; years.push(Number(r.year)); } });
       }
     } catch (e) { console.error('populateYears', e); }
-    if (!years.length) years = [2026, 2027, 2028];
+    if (!years.length) years = [2025, 2026, 2027, 2028];
     years.sort(function (a, b) { return b - a; });
     sel.innerHTML = '';
     years.forEach(function (y) { var o = document.createElement('option'); o.value = y; o.textContent = String(y); sel.appendChild(o); });
-    if (!years.length) { var o2 = document.createElement('option'); o2.value = 2026; o2.textContent = '2026'; sel.appendChild(o2); }
     state.year = Number(sel.value) || 2026;
   }
 
