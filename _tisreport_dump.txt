@@ -1,0 +1,16 @@
+﻿  window.TISReport = {
+    resultsHeaderHtml:        resultsHeaderHtml,
+    resultsStudentBar:        resultsStudentBar,
+    resultsStatsBlock:        resultsStatsBlock,
+    resultsSessionalStats:    resultsSessionalStats,
+    resultsPsychomotorBlock:  resultsPsychomotorBlock,
+    resultsFeeBreakdownBlock: resultsFeeBreakdownBlock,
+    resultsCommentsBlock:     resultsCommentsBlock,
+    resultsStampBlock:        resultsStampBlock,
+    resultsPerformanceChart:  resultsPerformanceChart,
+    resultsQRCode:            resultsQRCode,
+    resultsBottomRow:         resultsBottomRow,
+    buildFeeText:             buildFeeText,
+    resultsPrintCss:          resultsPrintCss,
+    bandForTotal:             bandForTotal
+  };

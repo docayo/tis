@@ -33,3 +33,5 @@ _patch_*.py
 # Logs
 *.log
 npm-debug.log*
+.vercel
+.env*

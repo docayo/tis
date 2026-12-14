@@ -1,0 +1,19 @@
+﻿{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "TIS: Open AI Instructions",
+      "type": "shell",
+      "command": "code",
+      "args": ["TIS-AI-INSTRUCTIONS.md"],
+      "problemMatcher": []
+    },
+    {
+      "label": "TIS: Stamp Session Close Now",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/Stamp-Session.ps1"],
+      "problemMatcher": []
+    }
+  ]
+}

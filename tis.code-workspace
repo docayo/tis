@@ -1,0 +1,13 @@
+﻿{
+  "folders": [
+    { "path": "." }
+  ],
+  "settings": {
+    "workbench.startupEditor": "none",
+    "window.restoreWindows": "none"
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": []
+  }
+}

@@ -1,0 +1,101 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Results — The Ideal Schools</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  /* Force white background and kill any inherited styles */
+  html, body { background: #f4f7f5 !important; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+  
+  /* Compact mobile container */
+  .r-shell { max-width: 420px !important; margin: 40px auto !important; padding: 20px !important; background: #fff; border-radius: 12px; box-shadow: 0 4px 18px rgba(11,102,35,0.06); border: 1px solid #e0e6e2; }
+  
+  /* Compact Header */
+  .r-head { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #0b6623; padding-bottom: 10px; margin-bottom: 18px; }
+  .r-head img { height: 48px; width: 48px; object-fit: contain; }
+  .r-head-mid { flex: 1 1 auto; text-align: center; }
+  .r-head-title { font-size: 16px; font-weight: 900; color: #0b6623; letter-spacing: 1px; }
+  .r-head-sub { font-size: 11px; color: #555; margin-top: 2px; }
+  
+  /* Compact Form */
+  .r-card h2 { margin: 0 0 6px; color: #0b6623; font-size: 15px; }
+  .r-card p { margin: 0 0 14px; color: #555; font-size: 12px; line-height: 1.4; }
+  .r-field { margin-bottom: 10px; }
+  .r-field label { display: block; font-size: 11px; font-weight: 700; color: #0d4d26; margin-bottom: 4px; }
+  .r-field input, .r-field select { width: 100%; padding: 10px; font-size: 14px; border: 1.5px solid #cfd8d2; border-radius: 8px; box-sizing: border-box; background: #fbfdfb; }
+  #rPin { text-transform: uppercase; text-align: center; letter-spacing: 3px; font-weight: 800; font-size: 16px; }
+  .r-two-up { display: flex; gap: 10px; }
+  .r-two-up > .r-field { flex: 1 1 0; min-width: 0; }
+  
+  /* Compact Buttons */
+  .r-actions { margin-top: 16px; }
+  .r-btn-print { width: 100%; padding: 12px; font-size: 14px; font-weight: 800; background: linear-gradient(90deg, #0b6623, #1a8a3a); color: #fff; border: none; border-radius: 9px; cursor: pointer; }
+  .r-btn-secondary { width: 100%; padding: 10px; font-size: 13px; font-weight: 700; background: #eef4ef; color: #0b6623; border: 1px solid #cfe3d3; border-radius: 9px; cursor: pointer; margin-top: 8px; }
+  
+  /* Feedback and Welcome */
+  .r-feedback { margin-top: 12px; font-size: 12px; color: #666; min-height: 16px; text-align: center; }
+  .r-feedback.error { color: #c0392b; font-weight: 700; }
+  .r-feedback.ok { color: #0d4d26; font-weight: 700; }
+  .r-welcome { display: none; background: #e8f5e9; border-left: 4px solid #0d4d26; padding: 10px; border-radius: 6px; margin: 4px 0 14px 0; font-size: 12px; }
+  .r-welcome.show { display: block; }
+  .r-note { font-size: 11px; color: #888; text-align: center; margin-top: 16px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="r-shell">
+  <div class="r-head">
+    <img src="/school-logo.jpg" alt="School">
+    <div class="r-head-mid">
+      <div class="r-head-title">THE IDEAL SCHOOLS</div>
+      <div class="r-head-sub">Results</div>
+    </div>
+    <img src="/ministry-logo.jpg" alt="Ministry">
+  </div>
+
+  <div class="r-card">
+    <h2>Print a student result</h2>
+    <p>Enter the student PIN to open the print dialog.</p>
+    
+    <div class="r-field">
+      <label for="rPin">Student PIN</label>
+      <input id="rPin" type="text" placeholder="TIS0241">
+    </div>
+    
+    <div class="r-two-up">
+      <div class="r-field">
+        <label for="rTerm">Term</label>
+        <select id="rTerm"><option value="1st">1st Term</option><option value="2nd">2nd Term</option><option value="3rd">3rd Term</option></select>
+      </div>
+      <div class="r-field">
+        <label for="rYear">Year</label>
+        <input id="rYear" type="text" value="2026">
+      </div>
+    </div>
+    
+    <div class="r-field">
+      <label for="rType">Report</label>
+      <select id="rType"><option value="termly">Termly</option><option value="sessional">Sessional</option></select>
+    </div>
+    
+    <div class="r-welcome" id="rWelcome">Welcome, <b id="rWelcomeName">—</b> · <span id="rWelcomeClass">—</span> · PIN: <span id="rWelcomePin">—</span></div>
+    
+    <div class="r-actions">
+      <button class="r-btn-print" id="rPrintBtn" type="button">Print my result</button>
+      <button class="r-btn-secondary" id="rAgainBtn" type="button" style="display:none;">Print again</button>
+    </div>
+    
+    <div class="r-feedback" id="rFeedback"></div>
+    
+    <div class="r-note">If you cannot print, ask at the school office.<br><b>08067071557</b> &middot; <b>08027270404</b></div>
+  </div>
+</div>
+<script src="/supabase-client.js"></script>
+<script src="/report-render.js?v=20261204030528"></script>
+<script src="/report-data-adapters.js?v=20261204030528"></script>
+<script src="/result.js?v=20261204030528"></script>
+<script src="/check.js?v=20261204030528"></script>
+</body>
+</html>
