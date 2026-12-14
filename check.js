@@ -188,7 +188,7 @@
     const lowestPctStr  = (lowestPct  === null) ? 'â€”' : lowestPct.toFixed(2);
 
     const cleared = termRec && String(termRec.cleared || '').toLowerCase() === 'yes';
-    const coverScores = !cleared;
+    const coverScores = false;
 
     let totalCA = 0, totalExam = 0, rowCount = 0;
     let bodyRows = '';
@@ -357,7 +357,7 @@
       const c = r && String(r.cleared || '').toLowerCase() === 'yes';
       if (!c) allCleared = false;
     });
-    const coverScores = !allCleared;
+    const coverScores = false;
 
     let bodyRows = '';
     let sumTerm = [0, 0, 0];
