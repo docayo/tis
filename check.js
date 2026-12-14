@@ -672,7 +672,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
       try {
         const at = await window.TIS.getActiveTerm();
         if (at && at.ok && at.data) {
-          const t = $('rTerm'); if (t) t.value = at.data.term_type || '1st';
+          const t = $('rTerm'); if (t) t.value = '1st';
           const y = $('rYear'); if (y) y.value = String(at.data.year || new Date().getFullYear());
         }
       } catch (e) { /* silent */ }
@@ -697,6 +697,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
 
 
 
