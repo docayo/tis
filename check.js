@@ -117,7 +117,7 @@
   }
 
   async function buildTermly(learner, term, year) {
-       const [popR, attR, scoresR, termR, resumeR, subsR, ratingsR, nextClassR] = await Promise.all([
+    const [popR, attR, scoresR, termR, resumeR, subsR, ratingsR, nextClassR] = await Promise.all([
       window.TIS.getClassPopulation(learner.class_name),
       window.TIS.getAttendanceSummaryForTerm(learner.id, term, year),
       window.TIS.getScoresForTerm(learner.id, term, year),
@@ -137,30 +137,36 @@
     const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
     const nextClass  = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
 
-    // Attendance Override Fix
+    // 1. Force the gate off
+    const coverScores = false;
+
+    // 2. Fix the Attendance Counter
     const openedN = 128;
     let presentN = (ratings && typeof ratings.times_present_override === 'number') 
       ? ratings.times_present_override 
       : (attRaw.present || 0);
     const absentN = Math.max(0, openedN - presentN);
     const att = { opened: openedN, present: presentN, absent: absentN };
-    // --- FIXED ATTENDANCE COUNTERS (placed after ratings) ---
-    const attRaw = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
-    const openedN = 128;
-    let presentN = (ratings && typeof ratings.times_present_override === 'number') 
-      ? ratings.times_present_override 
-      : (attRaw.present || 0);
-    const absentN = Math.max(0, openedN - presentN);
-    const att = { opened: openedN, present: presentN, absent: absentN };
-    // ---------------------------------------------------------
-    const nextClass  = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
 
-    let promotedTo;
-    const nextT = nextTermLabel(term, year);
-    if (nextT) promotedTo = { term: nextT.term, year: nextT.year };
-    else       promotedTo = nextClass || 'â€”';
-
-       const subjectMap = {};
+    // 3. Safe Subject Names Loading
+    const subjectMap = {};
+    subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
+    
+    try {
+      if (window.TIS.supabase) {
+         const subsRes = await window.TIS.supabase
+             .from('subject_display_names')
+             .select('subject_code, display_name')
+             .eq('class_level', learner.class_name);
+         if (subsRes && subsRes.data) {
+             subsRes.data.forEach(function(d) {
+                 if (d.display_name) subjectMap[d.subject_code] = d.display_name;
+             });
+         }
+      }
+    } catch (e) {
+      console.warn("Could not load class-specific subject names", e);
+    }
     subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
     
     // Force correct subject names for the class
@@ -678,6 +684,7 @@
     });
   });
 })();
+
 
 
 
