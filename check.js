@@ -1,5 +1,5 @@
-// ================================================================
-// TIS EMIS — PUBLIC RESULTS PAGE LOGIC
+﻿// ================================================================
+// TIS EMIS â€” PUBLIC RESULTS PAGE LOGIC
 // File: check.js
 // Loaded by check.html on /r and /r/<PIN>.
 // Print-only. No preview. Clearance gate hides scores.
@@ -42,14 +42,14 @@
 
   function clearanceNoticeHtml() {
     return '<div class="r-clearance-notice">' +
-      '<b>TIS Payment Policy</b> — please pay your outstanding balance to view the ' +
+      '<b>TIS Payment Policy</b> â€” please pay your outstanding balance to view the ' +
       'scores on this result. Contact the school office: ' +
       '<b>08067071557</b> &middot; <b>08027270404</b>.' +
     '</div>';
   }
 
   // ----------------------------------------------------------------
-  // Fee breakdown — the same computation as the internal Results tab.
+  // Fee breakdown â€” the same computation as the internal Results tab.
   //   Reads the class bill from fee_schedule, the learner adjustment
   //   from fee_adjustments, and the previous term carry-forward from
   //   learner_terms. Returns the eight figures the renderer needs.
@@ -129,7 +129,13 @@
     ]);
 
     const pop        = (popR && popR.ok) ? popR.data : 0;
-    const att        = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
+    const attRaw = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
+    const openedN = 128;
+    let presentN = (ratings && typeof ratings.times_present_override === 'number') 
+      ? ratings.times_present_override 
+      : (attRaw.present || 0);
+    const absentN = Math.max(0, openedN - presentN);
+    const att = { opened: openedN, present: presentN, absent: absentN };
     const scores     = (scoresR && scoresR.ok) ? scoresR.data : [];
     const termRec    = (termR && termR.ok) ? termR.data : null;
     const resume     = (resumeR && resumeR.ok) ? resumeR.data : null;
@@ -140,7 +146,7 @@
     let promotedTo;
     const nextT = nextTermLabel(term, year);
     if (nextT) promotedTo = { term: nextT.term, year: nextT.year };
-    else       promotedTo = nextClass || '—';
+    else       promotedTo = nextClass || 'â€”';
 
     const subjectMap = {};
     subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
@@ -174,8 +180,8 @@
       if (highestPct === null || p > highestPct) highestPct = p;
       if (lowestPct  === null || p < lowestPct)  lowestPct  = p;
     });
-    const highestPctStr = (highestPct === null) ? '—' : highestPct.toFixed(2);
-    const lowestPctStr  = (lowestPct  === null) ? '—' : lowestPct.toFixed(2);
+    const highestPctStr = (highestPct === null) ? 'â€”' : highestPct.toFixed(2);
+    const lowestPctStr  = (lowestPct  === null) ? 'â€”' : lowestPct.toFixed(2);
 
     const cleared = termRec && String(termRec.cleared || '').toLowerCase() === 'yes';
     const coverScores = !cleared;
@@ -217,8 +223,8 @@
     const pct = maxAggregate > 0 ? (aggregate / maxAggregate * 100).toFixed(2) : '0.00';
 
     if (coverScores) {
-      bodyRows = bodyRows.replace(/<td class="rc-num">[^<]*<\/td>/g, '<td class="rc-num rc-covered">—</td>')
-                         .replace(/<td class="rc-num rc-total">[^<]*<\/td>/g, '<td class="rc-num rc-covered">—</td>');
+      bodyRows = bodyRows.replace(/<td class="rc-num">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>')
+                         .replace(/<td class="rc-num rc-total">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>');
     }
 
     const safeChartRows = coverScores ? [] : chartRows;
@@ -262,8 +268,8 @@
               '<tfoot>' +
                 '<tr class="rc-tfoot">' +
                   '<td colspan="3" class="rc-tfoot-label">TOTAL C.A</td>' +
-                  '<td class="rc-num">' + (coverScores ? '—' : (totalExam || '-')) + '</td>' +
-                  '<td class="rc-num rc-total">' + (coverScores ? '—' : aggregate) + '</td>' +
+                  '<td class="rc-num">' + (coverScores ? 'â€”' : (totalExam || '-')) + '</td>' +
+                  '<td class="rc-num rc-total">' + (coverScores ? 'â€”' : aggregate) + '</td>' +
                   '<td colspan="2"></td>' +
                 '</tr>' +
               '</tfoot>' +
@@ -275,13 +281,13 @@
           '</div>' +
         '</div>' +
         window.TISReport.resultsStatsBlock({
-          totalCA:      coverScores ? '—' : totalCA,
-          totalExam:    coverScores ? '—' : totalExam,
-          aggregate:    coverScores ? '—' : aggregate,
-          maxAggregate: coverScores ? '—' : maxAggregate,
-          pct:          coverScores ? '—' : pct,
-          highestPct:   coverScores ? '—' : highestPctStr,
-          lowestPct:    coverScores ? '—' : lowestPctStr
+          totalCA:      coverScores ? 'â€”' : totalCA,
+          totalExam:    coverScores ? 'â€”' : totalExam,
+          aggregate:    coverScores ? 'â€”' : aggregate,
+          maxAggregate: coverScores ? 'â€”' : maxAggregate,
+          pct:          coverScores ? 'â€”' : pct,
+          highestPct:   coverScores ? 'â€”' : highestPctStr,
+          lowestPct:    coverScores ? 'â€”' : lowestPctStr
         }) +
         window.TISReport.resultsCommentsBlock(
           learner,
@@ -311,7 +317,7 @@
     const slotOrder = (csR && csR.ok ? csR.data : []).sort(function (a, b) { return a.slot - b.slot; });
     const resume = (resumeR && resumeR.ok) ? resumeR.data : null;
     const nextClass = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
-    const promotedTo = nextClass || '—';
+    const promotedTo = nextClass || 'â€”';
 
     const subjectMap = {};
     subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
@@ -394,8 +400,8 @@
     });
 
     if (coverScores) {
-      bodyRows = bodyRows.replace(/<td class="rc-num">[^<]*<\/td>/g, '<td class="rc-num rc-covered">—</td>')
-                         .replace(/<td class="rc-num rc-total">[^<]*<\/td>/g, '<td class="rc-num rc-covered">—</td>');
+      bodyRows = bodyRows.replace(/<td class="rc-num">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>')
+                         .replace(/<td class="rc-num rc-total">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>');
     }
 
     const sessionalTotal = sumTerm[0] + sumTerm[1] + sumTerm[2];
@@ -421,8 +427,8 @@
       highestPct = Math.max.apply(null, cumulatives);
       lowestPct  = Math.min.apply(null, cumulatives);
     }
-    const highestPctStr = (highestPct === null) ? '—' : String(highestPct);
-    const lowestPctStr  = (lowestPct  === null) ? '—' : String(lowestPct);
+    const highestPctStr = (highestPct === null) ? 'â€”' : String(highestPct);
+    const lowestPctStr  = (lowestPct  === null) ? 'â€”' : String(lowestPct);
 
     const safeChartRows = coverScores ? [] : chartRows;
     const feeBreakdown = await buildFeeBreakdown(learner, '3rd', year);
@@ -463,10 +469,10 @@
               '<tfoot>' +
                 '<tr class="rc-tfoot">' +
                   '<td class="rc-tfoot-label">TOTAL</td>' +
-                  '<td class="rc-num">' + (coverScores ? '—' : sumTerm[0]) + '</td>' +
-                  '<td class="rc-num">' + (coverScores ? '—' : sumTerm[1]) + '</td>' +
-                  '<td class="rc-num">' + (coverScores ? '—' : sumTerm[2]) + '</td>' +
-                  '<td class="rc-num rc-total">' + (coverScores ? '—' : sessionalTotal) + '</td>' +
+                  '<td class="rc-num">' + (coverScores ? 'â€”' : sumTerm[0]) + '</td>' +
+                  '<td class="rc-num">' + (coverScores ? 'â€”' : sumTerm[1]) + '</td>' +
+                  '<td class="rc-num">' + (coverScores ? 'â€”' : sumTerm[2]) + '</td>' +
+                  '<td class="rc-num rc-total">' + (coverScores ? 'â€”' : sessionalTotal) + '</td>' +
                   '<td colspan="2"></td>' +
                 '</tr>' +
               '</tfoot>' +
@@ -478,15 +484,15 @@
           '</div>' +
         '</div>' +
         window.TISReport.resultsStatsBlock({
-          totalCA:      coverScores ? '—' : (sumTerm[0] + sumTerm[1] + sumTerm[2]),
-          totalExam:    '—',
-          aggregate:    coverScores ? '—' : sessionalTotal,
-          maxAggregate: coverScores ? '—' : maxSessional,
-          pct:          coverScores ? '—' : sessionalPct,
-          highestPct:   coverScores ? '—' : highestPctStr,
-          lowestPct:    coverScores ? '—' : lowestPctStr,
+          totalCA:      coverScores ? 'â€”' : (sumTerm[0] + sumTerm[1] + sumTerm[2]),
+          totalExam:    'â€”',
+          aggregate:    coverScores ? 'â€”' : sessionalTotal,
+          maxAggregate: coverScores ? 'â€”' : maxSessional,
+          pct:          coverScores ? 'â€”' : sessionalPct,
+          highestPct:   coverScores ? 'â€”' : highestPctStr,
+          lowestPct:    coverScores ? 'â€”' : lowestPctStr,
           sessional:    true,
-          sumTerm:      coverScores ? ['—', '—', '—'] : sumTerm
+          sumTerm:      coverScores ? ['â€”', 'â€”', 'â€”'] : sumTerm
         }) +
         window.TISReport.resultsCommentsBlock(
           learner,
@@ -507,7 +513,7 @@
     if (!w) { setFeedback('Allow pop-ups to print your result.', 'error'); return; }
     const body = html.replace(/<div class="results-preview">/, '<div>');
     w.document.write(
-      '<html><head><title>Result — ' + esc(learnerName || '') + '</title>' +
+      '<html><head><title>Result â€” ' + esc(learnerName || '') + '</title>' +
       window.TISReport.resultsPrintCss() +
       '</head><body>' + body + '</body></html>'
     );
@@ -533,7 +539,7 @@
     if (!pin)  { setFeedback('Enter the student PIN.', 'error'); return; }
     if (!year) { setFeedback('Enter a year.', 'error'); return; }
 
-    setFeedback('Loading…');
+    setFeedback('Loadingâ€¦');
     if (printBtn) printBtn.disabled = true;
 
     try {
@@ -555,12 +561,12 @@
 
       if (welcome) {
         welcome.classList.add('show');
-        const n = $('rWelcomeName'); if (n) n.textContent = learner.name || '—';
-        const c = $('rWelcomeClass'); if (c) c.textContent = learner.class_name || '—';
-        const p = $('rWelcomePin');  if (p) p.textContent = learner.pin || '—';
+        const n = $('rWelcomeName'); if (n) n.textContent = learner.name || 'â€”';
+        const c = $('rWelcomeClass'); if (c) c.textContent = learner.class_name || 'â€”';
+        const p = $('rWelcomePin');  if (p) p.textContent = learner.pin || 'â€”';
       }
 
-      setFeedback('Preparing your result…');
+      setFeedback('Preparing your resultâ€¦');
       let payload;
       if (type === 'sessional') payload = await buildSessional(learner, year);
       else                      payload = await buildTermly(learner, term, year);
@@ -639,3 +645,6 @@
     });
   });
 })();
+
+
+
