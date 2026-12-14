@@ -124,6 +124,7 @@
       window.TIS.getLearnerTermRecord(learner.id, term, year),
       window.TIS.getResumptionDate(term, year),
       window.TIS.listSubjects(),
+      window.TIS.getSubjectDisplayNames(learner.class_name),
       window.TIS.getReportRatings(learner.id, term, year),
       window.TIS.getNextClass(learner.class_name)
     ]);
@@ -134,6 +135,7 @@
     const termRec    = (termR && termR.ok) ? termR.data : null;
     const resume     = (resumeR && resumeR.ok) ? resumeR.data : null;
     const subjects   = (subsR && subsR.ok) ? subsR.data : [];
+    const dispNames  = (dispNamesR && dispNamesR.ok) ? dispNamesR.data : [];
     const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
 
     // --- FIXED ATTENDANCE COUNTERS (placed after ratings) ---
@@ -649,6 +651,7 @@
     });
   });
 })();
+
 
 
 

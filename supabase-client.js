@@ -3372,7 +3372,7 @@
       return ok(r.data.event_date);
     } catch (err) { return fail(err); }
   };
-    TIS.getSubjectDisplayNames = async function (className) {
+      TIS.getSubjectDisplayNames = async function (className) {
     try {
       const sb = await loadSdk();
       const { data, error } = await sb
@@ -3380,8 +3380,8 @@
         .select('subject_code, display_name, class_level');
       if (error) return fail(error.message);
       
-      // Filter for this class level (e.g. 'BASIC 2' or 'JSS 1')
       const cls = String(className || '').toUpperCase();
+      // Some schemas store class as 'Basic 2', others as 'BASIC 2'
       const filtered = (data || []).filter(function(d) {
         return String(d.class_level).toUpperCase() === cls;
       });
@@ -4153,4 +4153,5 @@
 // ================================================================
 // END OF supabase-client.js
 // ================================================================
+
 
