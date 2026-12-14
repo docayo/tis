@@ -173,6 +173,14 @@
     // 3. Safe Subject Names Loading
     const subjectMap = {};
     subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
+    // Overlay full subject display names from subject_display_names (class-level)
+    try {
+      const { data: fullSubs } = await window.TIS.supabase
+        .from('subject_display_names')
+        .select('subject_code, display_name')
+        .eq('class_level', learner.class_name);
+      if (fullSubs) fullSubs.forEach(function(d){ if (d.display_name) subjectMap[d.subject_code] = d.display_name; });
+    } catch (e) {}
     
     try {
       if (window.TIS.supabase) {
@@ -290,7 +298,7 @@
     }
 
     const safeChartRows = coverScores ? [] : chartRows;
-    const feeBreakdown = await buildFeeBreakdown(learner, term, year);
+    
       const nextTermBill = await buildNextTermBill(learner, term, year, termRec);
 
     const html = '' +
@@ -378,6 +386,14 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
 
     const subjectMap = {};
     subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
+    // Overlay full subject display names from subject_display_names (class-level)
+    try {
+      const { data: fullSubs } = await window.TIS.supabase
+        .from('subject_display_names')
+        .select('subject_code, display_name')
+        .eq('class_level', learner.class_name);
+      if (fullSubs) fullSubs.forEach(function(d){ if (d.display_name) subjectMap[d.subject_code] = d.display_name; });
+    } catch (e) {}
 
     const termScores = {}, termAtt = {}, termRec = {}, termRating = {};
     for (const t of terms) {
@@ -489,7 +505,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     const lowestPctStr  = (lowestPct  === null) ? 'â€”' : String(lowestPct);
 
     const safeChartRows = coverScores ? [] : chartRows;
-    const feeBreakdown = await buildFeeBreakdown(learner, '3rd', year);
+    
 
     const html = '' +
       '<div class="results-preview">' +
@@ -697,6 +713,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
 
 
 
