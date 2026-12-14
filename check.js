@@ -117,7 +117,7 @@
   }
 
   async function buildTermly(learner, term, year) {
-    const [popR, attR, scoresR, termR, resumeR, subsR, ratingsR, nextClassR] = await Promise.all([
+    const [popR, attR, scoresR, termR, resumeR, subsR, dispNamesR, ratingsR, nextClassR] = await Promise.all([
       window.TIS.getClassPopulation(learner.class_name),
       window.TIS.getAttendanceSummaryForTerm(learner.id, term, year),
       window.TIS.getScoresForTerm(learner.id, term, year),
@@ -649,6 +649,7 @@
     });
   });
 })();
+
 
 
 
