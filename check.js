@@ -168,6 +168,14 @@
 
     const pop        = (popR && popR.ok) ? popR.data : 0;
     const attRaw = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
+    const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
+    const scores     = (scoresR && scoresR.ok) ? scoresR.data : [];
+    const termRec    = (termR && termR.ok) ? termR.data : null;
+    // Attendance: Opened from terms.times_opened; Present from report_ratings.times_present_override; Absent = opened - present
+    const __opened  = (attRaw && typeof attRaw.opened === 'number' && attRaw.opened > 0) ? attRaw.opened : 128;
+    const __present = (ratings && typeof ratings.times_present_override === 'number') ? ratings.times_present_override : null;
+    const __absent  = (__present === null) ? '—' : Math.max(0, __opened - __present);
+    const att = { opened: __opened, present: (__present === null ? '—' : __present), absent: __absent };
     
 
     // 3. Safe Subject Names Loading
@@ -377,7 +385,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
       window.TIS.getResumptionDate('3rd', year),
       window.TIS.getNextClass(learner.class_name)
     ]);
-    const pop = (popR && popR.ok) ? popR.data : 0;
+
     const subjects = (subsR && subsR.ok) ? subsR.data : [];
     const slotOrder = (csR && csR.ok ? csR.data : []).sort(function (a, b) { return a.slot - b.slot; });
     const resume = (resumeR && resumeR.ok) ? resumeR.data : null;
@@ -713,6 +721,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
 
 
 
