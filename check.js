@@ -328,14 +328,7 @@
           highestPct:   coverScores ? 'â€”' : highestPctStr,
           lowestPct:    coverScores ? 'â€”' : lowestPctStr
         }) +
-        window.TISReport.resultsCommentsBlock(
-          learner,
-          resume,
-          '',
-          ratings,
-          promotedTo,
-          learner.pin
-        ) +
+window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1st' ? { term: '2nd', year: year } : (term === '2nd' ? { term: '3rd', year: year } : nextClass)), learner.pin) +
         window.TISReport.resultsBottomRow(safeChartRows, learner.pin) +
       '</div>';
 
@@ -534,14 +527,7 @@
           sessional:    true,
           sumTerm:      coverScores ? ['â€”', 'â€”', 'â€”'] : sumTerm
         }) +
-        window.TISReport.resultsCommentsBlock(
-          learner,
-          resume,
-          '',
-          ratings,
-          promotedTo,
-          learner.pin
-        ) +
+window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1st' ? { term: '2nd', year: year } : (term === '2nd' ? { term: '3rd', year: year } : nextClass)), learner.pin) +
         window.TISReport.resultsBottomRow(safeChartRows, learner.pin) +
       '</div>';
 
@@ -685,6 +671,11 @@
     });
   });
 })();
+
+
+
+
+
 
 
 
