@@ -138,7 +138,6 @@
     const nextClass  = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
 
     // 1. Force the gate off
-    const coverScores = false;
 
     // 2. Fix the Attendance Counter
     const openedN = 128;
@@ -223,7 +222,6 @@
     const lowestPctStr  = (lowestPct  === null) ? 'â€”' : lowestPct.toFixed(2);
 
     const cleared = termRec && String(termRec.cleared || '').toLowerCase() === 'yes';
-    const coverScores = false;
 
     let totalCA = 0, totalExam = 0, rowCount = 0;
     let bodyRows = '';
@@ -392,7 +390,6 @@
       const c = r && String(r.cleared || '').toLowerCase() === 'yes';
       if (!c) allCleared = false;
     });
-    const coverScores = false;
 
     let bodyRows = '';
     let sumTerm = [0, 0, 0];
@@ -684,12 +681,5 @@
     });
   });
 })();
-
-
-
-
-
-
-
 
 
