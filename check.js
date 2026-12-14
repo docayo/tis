@@ -259,6 +259,8 @@
     const maxAggregate = rowCount * 100;
     const pct = maxAggregate > 0 ? (aggregate / maxAggregate * 100).toFixed(2) : '0.00';
 
+    const coverScores = false; // FIXED
+
     if (coverScores) {
       bodyRows = bodyRows.replace(/<td class="rc-num">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>')
                          .replace(/<td class="rc-num rc-total">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>');
@@ -434,6 +436,8 @@
         '<td class="rc-remark">' + esc(remark) + '</td>' +
       '</tr>';
     });
+
+    const coverScores = false; // FIXED
 
     if (coverScores) {
       bodyRows = bodyRows.replace(/<td class="rc-num">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>')
@@ -681,5 +685,6 @@
     });
   });
 })();
+
 
 
