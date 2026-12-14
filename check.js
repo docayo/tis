@@ -5,7 +5,8 @@
 // Print-only. No preview. Clearance gate hides scores.
 // ================================================================
 (function () {
-  'use strict';
+    'use strict';
+  var __round1 = function (v) { return Math.round(Number(v) * 10) / 10; };
 
   let __current = null;
 
@@ -240,13 +241,13 @@
 
       // Skip subjects with no score data at all (don't render blank rows)
       if (t1 === null && t2 === null && ex === null) return;
-      const total = (t1 || 0) + (t2 || 0) + (ex || 0);
+      const total = __round1((t1 || 0) + (t2 || 0) + (ex || 0));
       const grade = row && row.grade ? row.grade : (row ? window.TISReport.bandForTotal(total).grade : '');
       const remark = row && row.remark ? row.remark : (row ? window.TISReport.bandForTotal(total).remark : '');
 
       if (t1 != null || t2 != null || ex != null) {
-        totalCA   += (t1 || 0) + (t2 || 0);
-        totalExam += (ex || 0);
+        totalCA   = __round1(totalCA + (t1 || 0) + (t2 || 0));
+        totalExam = __round1(totalExam + (ex || 0));
         rowCount++;
         chartRows.push({ name: subjectMap[code] || code, total: total, grade: grade });
       }
@@ -262,7 +263,7 @@
       '</tr>';
     });
 
-    const aggregate = totalCA + totalExam;
+    const aggregate = __round1(totalCA + totalExam);
     const maxAggregate = rowCount * 100;
     const pct = maxAggregate > 0 ? (aggregate / maxAggregate * 100).toFixed(2) : '0.00';
 
@@ -415,7 +416,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
       for (let i = 0; i < terms.length; i++) {
         const arr = termScores[terms[i]] || [];
         const row = arr.find(function (x) { return x.subject_code === code; });
-        const total = row && row.total != null ? Number(row.total) : 0;
+        const total = __round1(row && row.total != null ? Number(row.total) : 0);
         cumulative += total;
         cells.push(row && row.total != null ? total : '-');
         sumTerm[i] += total;
@@ -454,7 +455,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
                          .replace(/<td class="rc-num rc-total">[^<]*<\/td>/g, '<td class="rc-num rc-covered">â€”</td>');
     }
 
-    const sessionalTotal = sumTerm[0] + sumTerm[1] + sumTerm[2];
+    const sessionalTotal = __round1(sumTerm[0] + sumTerm[1] + sumTerm[2]);
     const maxSessional = slotOrder.length * 300;
     const sessionalPct = maxSessional > 0 ? (sessionalTotal / maxSessional * 100).toFixed(2) : '0.00';
 
@@ -689,6 +690,8 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
+
 
 
 
