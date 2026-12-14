@@ -1,12 +1,4 @@
-﻿{
-  "version": 2,
-  "framework": null,
-  "outputDirectory": ".",
-  "functions": {
-    "api/*.js": {
-      "runtime": "nodejs20.x"
-    }
-  },
+{
   "rewrites": [
     { "source": "/g/:token",   "destination": "/index.html" },
     { "source": "/s/:code",    "destination": "/index.html" },
@@ -15,7 +7,6 @@
     { "source": "/r",          "destination": "/check.html" },
     { "source": "/r/:pin",     "destination": "/check.html" },
     { "source": "/check",      "destination": "/check.html" },
-    { "source": "/check/:pin", "destination": "/check.html" },
-    { "source": "/financial-analysis", "destination": "/financial-analysis.html" }
+    { "source": "/check/:pin", "destination": "/check.html" }
   ]
 }
