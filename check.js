@@ -168,12 +168,7 @@
 
     const pop        = (popR && popR.ok) ? popR.data : 0;
     const attRaw = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
-    const openedN = 128;
-    let presentN = (ratings && typeof ratings.times_present_override === 'number') 
-      ? ratings.times_present_override 
-      : (attRaw.present || 0);
-    const absentN = Math.max(0, openedN - presentN);
-    const att = { opened: openedN, present: presentN, absent: absentN };
+    
 
     // 3. Safe Subject Names Loading
     const subjectMap = {};
@@ -570,7 +565,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     if (!w) { setFeedback('Allow pop-ups to print your result.', 'error'); return; }
     const body = html.replace(/<div class="results-preview">/, '<div>');
     w.document.write(
-      '<html><head><title>Result â€” ' + esc(learnerName || '') + '</title>' +
+      '<html><head><base href="' + window.location.origin + '/"><title>Result â€” ' + esc(learnerName || '') + '</title>' +
       window.TISReport.resultsPrintCss() +
       '</head><body>' + body + '</body></html>'
     );
@@ -702,6 +697,9 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
+
+
 
 
 
