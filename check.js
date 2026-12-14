@@ -117,7 +117,7 @@
   }
 
   async function buildTermly(learner, term, year) {
-    const [popR, attR, scoresR, termR, resumeR, subsR, dispNamesR, ratingsR, nextClassR] = await Promise.all([
+    const [popR, attR, scoresR, termR, resumeR, subsR, ratingsR, nextClassR] = await Promise.all([
       window.TIS.getClassPopulation(learner.class_name),
       window.TIS.getAttendanceSummaryForTerm(learner.id, term, year),
       window.TIS.getScoresForTerm(learner.id, term, year),
@@ -159,7 +159,15 @@
     const scoreMap = {};
     scores.forEach(function (s) { scoreMap[s.subject_code] = s; });
 
+    // Directly fetch subjects from DB to guarantee correct display names
     const csR = await window.TIS.getClassSubjects(learner.class_name);
+    let fullSubjects = [];
+    try {
+      if (window.TIS.supabase) {
+         const { data } = await window.TIS.supabase.from('subject_display_names').select('*').eq('class_level', learner.class_name);
+         if (data) fullSubjects = data;
+      }
+    } catch(e) {}
     const slotOrder = (csR && csR.ok ? csR.data : []).sort(function (a, b) { return a.slot - b.slot; });
 
     const classLearnersR = await window.TIS.getLearnersForClasses([learner.class_name]);
@@ -651,6 +659,7 @@
     });
   });
 })();
+
 
 
 
