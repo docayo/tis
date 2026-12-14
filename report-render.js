@@ -197,9 +197,9 @@
       tie: 'Tie',
       extra_lesson: 'Extra Lesson',
       special_lesson: 'Special Lesson',
-      registration_fee: 'Registration Fee'
+      registration_fee: 'Registration Fee', additions: 'Additions'
     };
-    const order = ['tuition','other_bills_major','other_bills_minor','books','uniform','sportswear','waist_coat','tie','extra_lesson','special_lesson','registration_fee'];
+    const order = ['tuition','other_bills_major','other_bills_minor','books','uniform','sportswear','waist_coat','tie','extra_lesson','special_lesson','registration_fee','additions'];
 
     let rows = '';
     let rowClass = 'rc-fee-row-b';
@@ -295,6 +295,13 @@
     rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Other Bills Major</td><td class="rc-fee-val">' + money(f.otherMajor) + '</td></tr>';
     rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Other Bills Minor</td><td class="rc-fee-val">' + money(f.otherMinor) + '</td></tr>';
     rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Books</td><td class="rc-fee-val">' + money(f.books) + '</td></tr>';
+    if (Number(f.extraLesson || 0) > 0)     rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Extra Lesson</td><td class="rc-fee-val">' + money(f.extraLesson) + '</td></tr>';
+    if (Number(f.specialLesson || 0) > 0)   rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Special Lesson</td><td class="rc-fee-val">' + money(f.specialLesson) + '</td></tr>';
+    if (Number(f.registrationFee || 0) > 0) rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Registration Fee</td><td class="rc-fee-val">' + money(f.registrationFee) + '</td></tr>';
+    if (Number(f.uniform || 0) > 0)         rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Uniform</td><td class="rc-fee-val">' + money(f.uniform) + '</td></tr>';
+    if (Number(f.sportswear || 0) > 0)      rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Sportswear</td><td class="rc-fee-val">' + money(f.sportswear) + '</td></tr>';
+    if (Number(f.waistCoat || 0) > 0)       rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Waist Coat</td><td class="rc-fee-val">' + money(f.waistCoat) + '</td></tr>';
+    if (Number(f.tie || 0) > 0)             rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Tie</td><td class="rc-fee-val">' + money(f.tie) + '</td></tr>';
     if (showAdditions) {
       rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Additions</td><td class="rc-fee-val">' + money(f.additions) + '</td></tr>';
     }
@@ -540,5 +547,6 @@ function bandForTotal(total) {
 // ================================================================
 // END OF report-render.js
 // ================================================================
+
 
 

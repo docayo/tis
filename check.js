@@ -117,42 +117,34 @@
   }
 
     async function buildNextTermBill(learner, term, year, termRec) {
-    let next = null;
-    if (term === '1st') next = { term: '2nd', year: year };
-    else if (term === '2nd') next = { term: '3rd', year: year };
-    else if (term === '3rd') next = { term: '1st', year: year + 1 };
-    if (!next) return null;
+  let next = null;
+  if (term === "1st") next = { term: "2nd", year: year };
+  else if (term === "2nd") next = { term: "3rd", year: year };
+  else if (term === "3rd") next = { term: "1st", year: year + 1 };
+  if (!next) return null;
+  const ltR = await window.TIS.getLearnerTermRecord(learner.id, next.term, next.year);
+  const lt = (ltR && ltR.ok) ? ltR.data : null;
+  if (!lt) return null;
+  const n = (v) => Number(String(v == null ? "" : v).replace(/[^0-9.\-]/g, "")) || 0;
+  const items = {};
+  if (n(lt.tuition)           > 0) items.tuition           = n(lt.tuition);
+  if (n(lt.other_bills_major) > 0) items.other_bills_major = n(lt.other_bills_major);
+  if (n(lt.other_bills_minor) > 0) items.other_bills_minor = n(lt.other_bills_minor);
+  if (n(lt.books)             > 0) items.books             = n(lt.books);
+  if (n(lt.uniform)           > 0) items.uniform           = n(lt.uniform);
+  if (n(lt.sportswear)        > 0) items.sportswear        = n(lt.sportswear);
+  if (n(lt.waist_coat)        > 0) items.waist_coat        = n(lt.waist_coat);
+  if (n(lt.tie)               > 0) items.tie               = n(lt.tie);
+  if (n(lt.extra_lesson)      > 0) items.extra_lesson      = n(lt.extra_lesson);
+  if (n(lt.special_lesson)    > 0) items.special_lesson    = n(lt.special_lesson);
+  if (n(lt.registration_fee)  > 0) items.registration_fee  = n(lt.registration_fee);
+  if (n(lt.additions)         > 0) items.additions         = n(lt.additions);
+  const prev_bf     = n(lt.balance_bf);
+  const scholarship = n(lt.scholarship);
+  const balance_cd  = n(lt.balance_cf);
+  return { term: next.term, year: next.year, class_name: learner.class_name, term_label: next.term.toUpperCase() + " TERM BILL " + year + "/" + (year + 1), prev_bf, scholarship, items, balance_cd };
+}
 
-    let nextClass = learner.class_name;
-    if (term === '3rd') {
-      const nc = await window.TIS.getNextClass(learner.class_name);
-      if (!nc || !nc.ok || !nc.data) return { graduated: true };
-      nextClass = nc.data;
-    }
-
-    const feeR = await window.TIS.getFeeScheduleRow(nextClass, next.term, next.year);
-    const fee = (feeR && feeR.ok) ? feeR.data : null;
-    if (!fee) return null;
-
-    let items = {};
-    if (next.term === '1st') {
-      items = { tuition: Number(fee.tuition||0), other_bills_major: Number(fee.other_bills_major||0), other_bills_minor: Number(fee.other_bills_minor||0), books: Number(fee.books||0), uniform: Number(fee.uniform||0), sportswear: Number(fee.sportswear||0), waist_coat: Number(fee.waist_coat||0), tie: Number(fee.tie||0), extra_lesson: Number(fee.extra_lesson||0), special_lesson: Number(fee.special_lesson||0), registration_fee: Number(fee.registration_fee||0) };
-    } else {
-      items = { tuition: Number(fee.tuition || 0) };
-    }
-
-    const prev_bf = termRec ? Number(String(termRec.balance_cf || 0).replace(/[^0-9.\-]/g, '')) || 0 : 0;
-    const scholarship = termRec ? Number(String(termRec.scholarship || 0).replace(/[^0-9.\-]/g, '')) || 0 : 0;
-    let totalItems = 0;
-    Object.keys(items).forEach(k => totalItems += items[k]);
-    const balance_cd = prev_bf + totalItems - scholarship;
-
-    return {
-      term: next.term, year: next.year, class_name: nextClass,
-      term_label: next.term.toUpperCase() + ' TERM BILL ' + year + '/' + (year + 1),
-      prev_bf, scholarship, items, balance_cd
-    };
-  }
 
   async function buildTermly(learner, term, year) {
     const [popR, attR, scoresR, termR, resumeR, subsR, ratingsR, nextClassR] = await Promise.all([
@@ -697,6 +689,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
 
 
 
