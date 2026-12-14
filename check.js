@@ -129,6 +129,14 @@
     ]);
 
     const pop        = (popR && popR.ok) ? popR.data : 0;
+
+    const scores     = (scoresR && scoresR.ok) ? scoresR.data : [];
+    const termRec    = (termR && termR.ok) ? termR.data : null;
+    const resume     = (resumeR && resumeR.ok) ? resumeR.data : null;
+    const subjects   = (subsR && subsR.ok) ? subsR.data : [];
+    const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
+
+    // --- FIXED ATTENDANCE COUNTERS (placed after ratings) ---
     const attRaw = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
     const openedN = 128;
     let presentN = (ratings && typeof ratings.times_present_override === 'number') 
@@ -136,11 +144,7 @@
       : (attRaw.present || 0);
     const absentN = Math.max(0, openedN - presentN);
     const att = { opened: openedN, present: presentN, absent: absentN };
-    const scores     = (scoresR && scoresR.ok) ? scoresR.data : [];
-    const termRec    = (termR && termR.ok) ? termR.data : null;
-    const resume     = (resumeR && resumeR.ok) ? resumeR.data : null;
-    const subjects   = (subsR && subsR.ok) ? subsR.data : [];
-    const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
+    // ---------------------------------------------------------
     const nextClass  = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
 
     let promotedTo;
@@ -645,6 +649,7 @@
     });
   });
 })();
+
 
 
 
