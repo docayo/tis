@@ -167,17 +167,7 @@
     ]);
 
     const pop        = (popR && popR.ok) ? popR.data : 0;
-    const attRaw     = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
-    const scores     = (scoresR && scoresR.ok) ? scoresR.data : [];
-    const termRec    = (termR && termR.ok) ? termR.data : null;
-    const resume     = (resumeR && resumeR.ok) ? resumeR.data : null;
-    const subjects   = (subsR && subsR.ok) ? subsR.data : [];
-    const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
-    const nextClass  = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
-
-    // 1. Force the gate off
-
-    // 2. Fix the Attendance Counter
+    const attRaw = (attR && attR.ok) ? attR.data : { opened: 0, present: 0, absent: 0 };
     const openedN = 128;
     let presentN = (ratings && typeof ratings.times_present_override === 'number') 
       ? ratings.times_present_override 
@@ -355,7 +345,7 @@
           '</div>' +
           '<div class="rc-body-side">' +
             window.TISReport.resultsPsychomotorBlock(ratings) +
-            window.TISReport.resultsFeeBreakdownBlock(feeBreakdown) +
+            
               (nextTermBill ? window.TISReport.resultsNextTermBillBlock(nextTermBill) : '') +
           '</div>' +
         '</div>' +
@@ -553,7 +543,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
           '</div>' +
           '<div class="rc-body-side">' +
             window.TISReport.resultsPsychomotorBlock(ratings) +
-            window.TISReport.resultsFeeBreakdownBlock(feeBreakdown) +
+            
               (nextTermBill ? window.TISReport.resultsNextTermBillBlock(nextTermBill) : '') +
           '</div>' +
         '</div>' +
@@ -712,6 +702,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
 
 
 
