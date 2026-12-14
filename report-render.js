@@ -1,4 +1,4 @@
-// ================================================================
+﻿// ================================================================
 // TIS EMIS — SHARED REPORT RENDERER
 // File: report-render.js
 // Loaded by index.html (internal Results tab) and check.html
@@ -13,7 +13,7 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  const SCHOOL_LOGO_URL = 'https://lh3.googleusercontent.com/d/1bVenQy0y4TYzOBrd-ocwR5x3wJZTPgBs=w200';
+  const SCHOOL_LOGO_URL = '/school-logo.jpg';
 
   function resultsHeaderHtml(title, learner) {
     const photo = learner && learner.photo_url ? learner.photo_url : '';
@@ -84,12 +84,12 @@
           '<td class="rc-k">GENDER</td><td class="rc-v">' + esc(learner.gender || '') + '</td>' +
           '<td class="rc-k">TERM</td><td class="rc-v">' + esc(term.toUpperCase()) + '</td>' +
           '<td class="rc-k">SESSION</td><td class="rc-v">' + year + '/' + (year + 1) + '</td>' +
-          '<td class="rc-k">TIMES OPENED</td><td class="rc-v">' + att.opened + '</td>' +
+          '<td class="rc-k">TIMES OPENED</td><td class="rc-v">' + (typeof att.times_opened !== 'undefined' ? att.times_opened : (att.opened || '—')) + '</td>' +
         '</tr>' +
         '<tr>' +
           '<td class="rc-k">PIN</td><td class="rc-v">' + esc(learner.pin || '') + '</td>' +
-          '<td class="rc-k">TIMES PRESENT</td><td class="rc-v">' + att.present + '</td>' +
-          '<td class="rc-k">TIMES ABSENT</td><td class="rc-v">' + att.absent + '</td>' +
+          '<td class="rc-k">TIMES PRESENT</td><td class="rc-v">' + (typeof att.times_present !== 'undefined' ? att.times_present : (att.present || '—')) + '</td>' +
+          '<td class="rc-k">TIMES ABSENT</td><td class="rc-v">' + (typeof att.times_absent !== 'undefined' ? att.times_absent : (att.absent || '—')) + '</td>' +
           '<td colspan="2"></td>' +
         '</tr>' +
       '</table>';
@@ -177,6 +177,56 @@
       '</table>';
   }
 
+  function resultsNextTermBillBlock(nb) {
+    if (!nb) return '';
+    if (nb.graduated) {
+      return '<table class="rc-fee"><thead><tr><th colspan="2" class="rc-fee-head">GRADUATE \u2014 NO FURTHER BILL</th></tr></thead></table>';
+    }
+    const money = function (v) {
+      const n = Number(v || 0);
+      return '\u20a6' + n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    const labels = {
+      tuition: 'Tuition',
+      other_bills_major: 'Other Bills Major',
+      other_bills_minor: 'Other Bills Minor',
+      books: 'Books',
+      uniform: 'Uniform',
+      sportswear: 'Sportswear',
+      waist_coat: 'Waist Coat',
+      tie: 'Tie',
+      extra_lesson: 'Extra Lesson',
+      special_lesson: 'Special Lesson',
+      registration_fee: 'Registration Fee'
+    };
+    const order = ['tuition','other_bills_major','other_bills_minor','books','uniform','sportswear','waist_coat','tie','extra_lesson','special_lesson','registration_fee'];
+
+    let rows = '';
+    let rowClass = 'rc-fee-row-b';
+    if (Number(nb.prev_bf || 0) > 0) {
+      rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Balance B/F</td><td class="rc-fee-val">' + money(nb.prev_bf) + '</td></tr>';
+      rowClass = 'rc-fee-row-b';
+    }
+    const items = nb.items || {};
+    for (let i = 0; i < order.length; i++) {
+      const key = order[i];
+      const val = Number(items[key] || 0);
+      if (val <= 0) continue;
+      rows += '<tr class="' + rowClass + '"><td class="rc-fee-lbl">' + labels[key] + '</td><td class="rc-fee-val">' + money(val) + '</td></tr>';
+      rowClass = (rowClass === 'rc-fee-row-a') ? 'rc-fee-row-b' : 'rc-fee-row-a';
+    }
+    if (Number(nb.scholarship || 0) > 0) {
+      rows += '<tr class="' + rowClass + '"><td class="rc-fee-lbl">Scholarship</td><td class="rc-fee-val">-' + money(nb.scholarship) + '</td></tr>';
+      rowClass = (rowClass === 'rc-fee-row-a') ? 'rc-fee-row-b' : 'rc-fee-row-a';
+    }
+    rows += '<tr class="rc-fee-row-total"><td class="rc-fee-lbl">Balance C/D</td><td class="rc-fee-val">' + money(nb.balance_cd || 0) + '</td></tr>';
+
+    return '<table class="rc-fee">' +
+      '<thead><tr><th colspan="2" class="rc-fee-head">NEXT TERM BILL (' + esc(nb.term_label || '') + ')</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+    '</table>';
+  }
+
   function resultsCommentsBlock(learner, resume, feeText, ratings, promotedTo, lin) {
     const teacherComment   = (ratings && ratings.teacher_comment)   || '—';
     const principalComment = (ratings && ratings.principal_comment) || '—';
@@ -236,7 +286,7 @@
     const showAdditions   = Number(f.additions   || 0) > 0;
 
     let rows = '';
-    rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Previous Term Balance B/F</td><td class="rc-fee-val">' + money(f.prevBf) + '</td></tr>';
+    if (Number(f.prevBf || 0) > 0) { rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Previous Term Balance B/F</td><td class="rc-fee-val">' + money(f.prevBf) + '</td></tr>'; }
     rows += '<tr class="rc-fee-row-b"><td class="rc-fee-lbl">Current Term Tuition</td><td class="rc-fee-val">' + money(f.tuition) + '</td></tr>';
     if (showScholarship) {
       rows += '<tr class="rc-fee-row-a"><td class="rc-fee-lbl">Scholarship</td><td class="rc-fee-val">-' + money(f.scholarship) + '</td></tr>';
@@ -265,7 +315,7 @@
         '<div class="rc-bottom-title">SCHOOL STAMP</div>' +
         '<div class="rc-bottom-body rc-bottom-stamp">' +
           '<img class="rc-stamp-img" ' +
-            'src="https://ndsroviwrfjbgaucajri.supabase.co/storage/v1/object/public/TISAssets/stamp%20and%20signed.gif" ' +
+            'src="/stamp.gif" ' +
             'alt="School stamp">' +
         '</div>' +
       '</div>';
@@ -351,7 +401,7 @@
 
   function resultsPrintCss() {
     return '<style>' +
-      '@page { size: A4 portrait; margin: 12mm; }' +
+      '@page { size: A4 portrait; margin: 10mm; }' +
       'body { font-family: Arial, sans-serif; color: #111; padding: 16px; }' +
       '.results-preview { border: 1px solid #ccc; padding: 16px; border-radius: 8px; background: #fff; position: relative; overflow: hidden; }' +
       '.rc-watermark { position: absolute; top: 50%; left: 50%; width: 480px; height: 480px; transform: translate(-50%, -50%); opacity: 0.06; filter: grayscale(100%); pointer-events: none; z-index: 0; }' +
@@ -360,8 +410,8 @@
       '.rc-watermark { z-index: 0; }' +
       '.rc-header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid transparent; border-image: linear-gradient(90deg, #0b6623 0%, #0b6623 45%, #d4a017 70%, #c0392b 85%, #1a3f8f 100%) 1; padding-bottom: 10px; margin-bottom: 12px; }' +
       '.rc-header-mid { flex: 1 1 auto; text-align: center; min-width: 0; }' +
-      '.rc-title-1-svg { display: block; width: 100%; max-width: 620px; height: auto; margin: 0 auto; }' +
-      '.rc-title-2-svg { display: block; width: 100%; max-width: 620px; height: auto; margin: -2px auto 0 auto; }' +
+      '.rc-title-1-svg { display: block; width: 100%; max-width: 720px; height: auto; margin: 0 auto; }' +
+      '.rc-title-2-svg { display: block; width: 100%; max-width: 720px; height: auto; margin: -2px auto 0 auto; }' +
       '.rc-addr { font-size: 11px; color: #555; margin-top: 4px; }' +
       '.rc-motto { font-size: 12px; font-style: italic; margin-top: 5px; letter-spacing: 3px; font-weight: 700; color: #1a3f8f; }' +
       '.rc-subtitle { font-size: 14px; font-weight: 800; margin-top: 8px; background: linear-gradient(90deg, #0b6623 0%, #1a8a3a 40%, #d4a017 100%); color: #fff; display: inline-block; padding: 5px 18px; border-radius: 4px; letter-spacing: 1px; box-shadow: 0 2px 4px rgba(11,102,35,0.15); }' +
@@ -420,7 +470,7 @@
       '.rc-bottom-title-blue { background: linear-gradient(90deg, #1a3f8f, #2f5fb0); }' +
       '.rc-bottom-body { padding: 8px; flex: 1 1 auto; }' +
       '.rc-bottom-stamp { display: flex; align-items: center; justify-content: center; }' +
-      '.rc-stamp-img { display: block; max-height: 92px; max-width: 100%; height: auto; width: auto; margin: 0 auto; }' +
+      '.rc-stamp-img { display: block; max-height: 60px; max-width: 100%; height: auto; width: auto; margin: 0 auto; }' +
       '.rc-bottom-chart { display: flex; flex-direction: column; gap: 4px; }' +
       '.rc-chart-row { display: flex; align-items: center; gap: 6px; font-size: 9px; }' +
       '.rc-chart-lbl { flex: 0 0 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #333; font-weight: 600; }' +
@@ -429,13 +479,22 @@
       '.rc-chart-val { flex: 0 0 22px; text-align: right; font-weight: 700; color: #0b6623; }' +
       '.rc-chart-empty { text-align: center; color: #888; font-size: 11px; padding: 20px 0; }' +
       '.rc-bottom-qr { display: flex; flex-direction: column; align-items: center; justify-content: center; }' +
-      '.rc-qr-img { width: 96px; height: 96px; display: block; }' +
+      '.rc-qr-img { width: 68px; height: 68px; display: block; }' +
       '.rc-qr-caption { font-size: 10px; font-weight: 700; color: #1a3f8f; margin-top: 6px; letter-spacing: .5px; }' +
-      '@media print { .results-preview { border: none; padding: 0; } body { padding: 0; } .rc-watermark { opacity: 0.04; } }' +
+      '@media print { body { zoom: 0.9; } .results-preview { border: none; padding: 0; } body { padding: 0; } .rc-watermark { opacity: 0.04; } }' +
     '</style>';
   }
 
-  function bandForTotal(total) {
+  
+  function bandForAverage(avg) {
+    if (avg >= 80) return 'excellent';
+    if (avg >= 70) return 'very_good';
+    if (avg >= 60) return 'good';
+    if (avg >= 50) return 'average';
+    if (avg >= 40) return 'fair';
+    return 'poor';
+  }
+function bandForTotal(total) {
     if (total >= 80) return { grade: 'A', remark: 'EXCELLENT' };
     if (total >= 70) return { grade: 'B', remark: 'VERY GOOD' };
     if (total >= 60) return { grade: 'C', remark: 'GOOD' };
@@ -444,6 +503,19 @@
     return { grade: 'F', remark: 'FAIL' };
   }
 
+  // WatermarkFix-2026-12-03: copied from online check.js
+  function watermarkHtml() {
+    return '<div class="rc-watermark"><img ' +
+      'src="/school-logo.jpg" alt=""></div>';
+  }
+
+  function clearanceNoticeHtml() {
+    return '<div class="r-clearance-notice">' +
+      '<b>TIS Payment Policy</b> — please pay your outstanding balance to view the ' +
+      'scores on this result. Contact the school office: ' +
+      '<b>08067071557</b> &middot; <b>08027270404</b>.' +
+    '</div>';
+  }
   window.TISReport = {
     resultsHeaderHtml:        resultsHeaderHtml,
     resultsStudentBar:        resultsStudentBar,
@@ -451,6 +523,7 @@
     resultsSessionalStats:    resultsSessionalStats,
     resultsPsychomotorBlock:  resultsPsychomotorBlock,
     resultsFeeBreakdownBlock: resultsFeeBreakdownBlock,
+    resultsNextTermBillBlock: resultsNextTermBillBlock,
     resultsCommentsBlock:     resultsCommentsBlock,
     resultsStampBlock:        resultsStampBlock,
     resultsPerformanceChart:  resultsPerformanceChart,
@@ -458,9 +531,14 @@
     resultsBottomRow:         resultsBottomRow,
     buildFeeText:             buildFeeText,
     resultsPrintCss:          resultsPrintCss,
-    bandForTotal:             bandForTotal
+    bandForTotal:             bandForTotal,
+    bandForAverage:           bandForAverage,
+    watermarkHtml:            watermarkHtml,
+    clearanceNoticeHtml:      clearanceNoticeHtml
   };
 })();
 // ================================================================
 // END OF report-render.js
 // ================================================================
+
+
