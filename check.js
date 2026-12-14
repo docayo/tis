@@ -171,66 +171,39 @@
     const ratings    = (ratingsR && ratingsR.ok) ? ratingsR.data : null;
     const scores     = (scoresR && scoresR.ok) ? scoresR.data : [];
     const termRec    = (termR && termR.ok) ? termR.data : null;
+    const subjects   = (subsR && subsR.ok) ? subsR.data : [];
+    const resume     = (resumeR && resumeR.ok) ? resumeR.data : null;
+    const nextClass  = (nextClassR && nextClassR.ok) ? nextClassR.data : null;
     // Attendance: Opened from terms.times_opened; Present from report_ratings.times_present_override; Absent = opened - present
-    const __opened  = (attRaw && typeof attRaw.opened === 'number' && attRaw.opened > 0) ? attRaw.opened : 128;
+    let __opened = 128;
+    try {
+      const { data: termInfo } = await window.TIS.supabase
+        .from("terms")
+        .select("times_opened")
+        .eq("term_type", term)
+        .eq("year", year)
+        .maybeSingle();
+      if (termInfo && typeof termInfo.times_opened === "number") __opened = termInfo.times_opened;
+    } catch (e) {}
     const __present = (ratings && typeof ratings.times_present_override === 'number') ? ratings.times_present_override : null;
     const __absent  = (__present === null) ? '—' : Math.max(0, __opened - __present);
     const att = { opened: __opened, present: (__present === null ? '—' : __present), absent: __absent };
     
 
-    // 3. Safe Subject Names Loading
+    // 3. Subject name map — base from subjects + overlay full names
     const subjectMap = {};
-    subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
-    // Overlay full subject display names from subject_display_names (class-level)
+    subjects.forEach(function (subj) { subjectMap[subj.code] = subj.display_name; });
     try {
-      const { data: fullSubs } = await window.TIS.supabase
-        .from('subject_display_names')
-        .select('subject_code, display_name')
-        .eq('class_level', learner.class_name);
-      if (fullSubs) fullSubs.forEach(function(d){ if (d.display_name) subjectMap[d.subject_code] = d.display_name; });
-    } catch (e) {}
-    
-    try {
-      if (window.TIS.supabase) {
-         const subsRes = await window.TIS.supabase
-             .from('subject_display_names')
-             .select('subject_code, display_name')
-             .eq('class_level', learner.class_name);
-         if (subsRes && subsRes.data) {
-             subsRes.data.forEach(function(d) {
-                 if (d.display_name) subjectMap[d.subject_code] = d.display_name;
-             });
-         }
+      const sdn = await window.TIS.getSubjectDisplayNames((learner.class_name || '').split(' ')[0].toUpperCase());
+      if (sdn && sdn.ok && sdn.data) {
+        sdn.data.forEach(function (d) { if (d.display_name) subjectMap[d.subject_code] = d.display_name; });
       }
-    } catch (e) {
-      console.warn("Could not load class-specific subject names", e);
-    }
-    subjects.forEach(function (s) { subjectMap[s.code] = s.display_name; });
-    
-    // Force correct subject names for the class
-    if (window.TIS.supabase) {
-       const { data: fullSubs } = await window.TIS.supabase
-           .from('subject_display_names')
-           .select('subject_code, display_name')
-           .eq('class_level', learner.class_name);
-       if (fullSubs) {
-           fullSubs.forEach(function(d) {
-               subjectMap[d.subject_code] = d.display_name;
-           });
-       }
-    }
+    } catch (e) { console.warn('subject overlay failed', e); }
+
     const scoreMap = {};
     scores.forEach(function (s) { scoreMap[s.subject_code] = s; });
 
-    // Directly fetch subjects from DB to guarantee correct display names
     const csR = await window.TIS.getClassSubjects(learner.class_name);
-    let fullSubjects = [];
-    try {
-      if (window.TIS.supabase) {
-         const { data } = await window.TIS.supabase.from('subject_display_names').select('*').eq('class_level', learner.class_name);
-         if (data) fullSubjects = data;
-      }
-    } catch(e) {}
     const slotOrder = (csR && csR.ok ? csR.data : []).sort(function (a, b) { return a.slot - b.slot; });
 
     const classLearnersR = await window.TIS.getLearnersForClasses([learner.class_name]);
@@ -272,6 +245,9 @@
       const t1 = row && row.test1 != null ? Number(row.test1) : null;
       const t2 = row && row.test2 != null ? Number(row.test2) : null;
       const ex = row && row.exam  != null ? Number(row.exam)  : null;
+
+      // Skip subjects with no score data at all (don't render blank rows)
+      if (t1 === null && t2 === null && ex === null) return;
       const total = (t1 || 0) + (t2 || 0) + (ex || 0);
       const grade = row && row.grade ? row.grade : (row ? window.TISReport.bandForTotal(total).grade : '');
       const remark = row && row.remark ? row.remark : (row ? window.TISReport.bandForTotal(total).remark : '');
@@ -399,7 +375,7 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
       const { data: fullSubs } = await window.TIS.supabase
         .from('subject_display_names')
         .select('subject_code, display_name')
-        .eq('class_level', learner.class_name);
+        .eq('class_level', (learner.class_name || '').split(' ')[0].toUpperCase());
       if (fullSubs) fullSubs.forEach(function(d){ if (d.display_name) subjectMap[d.subject_code] = d.display_name; });
     } catch (e) {}
 
@@ -721,6 +697,10 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     });
   });
 })();
+
+
+
+
 
 
 

@@ -3192,6 +3192,18 @@
       return ok({ class_name: className, count: rows.length });
     } catch (err) { return fail(err); }
   };
+    TIS.getSubjectDisplayNames = async function (classLevel) {
+    try {
+      const sb = await loadSdk();
+      const { data, error } = await sb
+        .from('subject_display_names')
+        .select('subject_code, display_name')
+        .eq('class_level', classLevel);
+      if (error) return fail(error.message);
+      return ok(data || []);
+    } catch (err) { return fail(err); }
+  };
+
   TIS.listSubjects = async function () {
     try {
       const sb = await loadSdk();
@@ -3263,14 +3275,10 @@
       const sb = await loadSdk();
       const { data, error } = await sb
         .from('learners')
-        .select('id, date_of_withdrawal')
+        .select('id')
         .eq('class_name', className);
       if (error) return fail(error.message);
-      const active = (data || []).filter(function (l) {
-        const w = (l.date_of_withdrawal || '').toString().trim();
-        return !(w && w !== '' && w !== 'N/A');
-      });
-      return ok(active.length);
+      return ok((data || []).length);
     } catch (err) { return fail(err); }
   };
 
@@ -4153,5 +4161,6 @@
 // ================================================================
 // END OF supabase-client.js
 // ================================================================
+
 
 
