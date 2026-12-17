@@ -688,8 +688,84 @@ window.TISReport.resultsCommentsBlock(learner, resume, '', ratings, (term === '1
     if (pinIn) pinIn.addEventListener('keypress', function (e) {
       if (e.key === 'Enter') printReport();
     });
-  });
+
+    // --- PIN input controller: TIS locked, digit slots, validation toasts ---
+    (function initPinController() {
+      const input   = $('rPin');
+      const slotsEl = $('pinSlots');
+      if (!input) return;
+
+      // On load: prefill TIS0 (per spec — TIS locked, 0 editable)
+      if (!input.value || !/^TIS/i.test(input.value)) input.value = 'TIS0';
+
+      function renderSlots() {
+        if (!slotsEl) return;
+        const v = (input.value || '').toUpperCase();
+        // 7 slots total — show first 4 as fixed/already-typed, remaining 3 as empty underlines
+        let html = '';
+        for (let i = 0; i < 7; i++) {
+          const ch = v[i] || '';
+          const cls = 'pin-slot' + (ch ? ' pin-slot-filled' : ' pin-slot-empty');
+          html += '<span class="' + cls + '">' + (ch || '&nbsp;') + '</span>';
+        }
+        slotsEl.innerHTML = html;
+      }
+
+      function validate() {
+        const v = (input.value || '').toUpperCase();
+        if (!v.startsWith('TIS')) {
+          input.value = 'TIS' + v.replace(/^[^TIS]*/, '');
+        }
+        const after = v.slice(3); // chars after TIS
+        if (after.length && !/^[0-9]*$/.test(after)) {
+          setFeedback('wrong student PIN, PIN should be TIS0___', 'error');
+          return false;
+        }
+        if (v.length > 7) {
+          setFeedback('Number too long', 'error');
+          input.value = v.slice(0, 7);
+          return false;
+        }
+        if (v.length < 7) {
+          setFeedback('Number too short', 'error');
+          return false;
+        }
+        setFeedback('');
+        return true;
+      }
+
+      input.addEventListener('input', function () {
+        // Force uppercase, keep the TIS prefix (cannot be removed)
+        let v = (input.value || '').toUpperCase();
+        if (!v.startsWith('TIS')) v = 'TIS' + v;
+        input.value = v;
+        renderSlots();
+        validate();
+      });
+
+      input.addEventListener('keydown', function (e) {
+        const v = input.value || '';
+        const pos = input.selectionStart;
+        // Block deletion/mutation that would touch the locked TIS prefix
+        if ((e.key === 'Backspace' || e.key === 'Delete') && pos <= 3) {
+          e.preventDefault();
+        }
+        // Block non-digits typed after position 3 (allow digits, backspace, arrows, tabs, enter)
+        if (e.key.length === 1 && pos >= 3 && !/[0-9]/.test(e.key)) {
+          e.preventDefault();
+          setFeedback('wrong student PIN, PIN should be TIS0___', 'error');
+        }
+      });
+
+      // Move caret to end on focus if the value is default
+      input.addEventListener('focus', function () {
+        setTimeout(function () { input.setSelectionRange(input.value.length, input.value.length); }, 0);
+      });
+
+      renderSlots();
+    })();  });
 })();
+
 
 
 

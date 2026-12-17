@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="The Ideal Schools — Results">
-<title>Results — The Ideal Schools</title>
+<meta name="description" content="The Ideal Schools â€” Results">
+<title>Results â€” The Ideal Schools</title>
 
 <link rel="icon" href="https://lh3.googleusercontent.com/d/1UioBKTzadLkcC5pPCt8_WKFhoOWAzwFv=w64" type="image/png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -89,6 +89,10 @@
     font-size: 12px; color: #6f5409; line-height: 1.55;
   }
   .r-clearance-notice b { color: #b8860b; }
+
+#pinSlots{display:inline-flex;gap:6px;margin-left:10px;align-items:center;}
+#pinSlots .pin-slot{display:inline-block;min-width:22px;text-align:center;font-family:'Courier New',monospace;font-weight:900;font-size:22px;line-height:1;color:#0b6623;border-bottom:2px solid #0b6623;padding-bottom:3px;}
+#pinSlots .pin-slot-empty{color:#bbb;border-bottom:2px dashed #ccc;}
 </style>
 </head>
 <body>
@@ -105,11 +109,11 @@
     </div>
 
     <h2>Print a student result</h2>
-    <p>Enter the student PIN from the report card. Your result opens in the print dialog — no preview.</p>
+    <p>Enter the student PIN from the report card. Your result opens in the print dialog â€” no preview.</p>
 
     <div class="r-field">
       <label for="rPin">Student PIN</label>
-      <input id="rPin" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="TIS0241">
+      <input id="rPin" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="">
     </div>
 
     <div class="r-two-up">
@@ -136,11 +140,11 @@
     </div>
 
     <div class="r-welcome" id="rWelcome">
-      Welcome, <b id="rWelcomeName">—</b>
-      <span style="color:#666;">·</span>
-      <span id="rWelcomeClass">—</span>
-      <span style="color:#666;">·</span>
-      PIN: <span id="rWelcomePin">—</span>
+      Welcome, <b id="rWelcomeName">â€”</b>
+      <span style="color:#666;">Â·</span>
+      <span id="rWelcomeClass">â€”</span>
+      <span style="color:#666;">Â·</span>
+      PIN: <span id="rWelcomePin">â€”</span>
     </div>
 
     <div class="r-actions">
@@ -169,3 +173,4 @@
 
 </body>
 </html>
+
