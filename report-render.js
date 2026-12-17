@@ -408,9 +408,9 @@
 
   function resultsPrintCss() {
     return '<style>' +
-      '@page { size: A4 portrait; margin: 10mm; }' +
+      '@page { size: A4 portrait; margin: 8mm 6mm; }' +
       'body { font-family: Arial, sans-serif; color: #111; padding: 16px; }' +
-      '.results-preview { border: 1px solid #ccc; padding: 16px; border-radius: 8px; background: #fff; position: relative; overflow: hidden; }' +
+      '.results-preview { border: 1px solid #ccc; padding: 16px; border-radius: 8px; background: #fff; position: relative; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
       '.rc-watermark { position: absolute; top: 50%; left: 50%; width: 480px; height: 480px; transform: translate(-50%, -50%); opacity: 0.06; filter: grayscale(100%); pointer-events: none; z-index: 0; }' +
       '.rc-watermark img { width: 100%; height: 100%; object-fit: contain; display: block; }' +
       '.results-preview > * { position: relative; z-index: 1; }' +
@@ -488,7 +488,16 @@
       '.rc-bottom-qr { display: flex; flex-direction: column; align-items: center; justify-content: center; }' +
       '.rc-qr-img { width: 68px; height: 68px; display: block; }' +
       '.rc-qr-caption { font-size: 10px; font-weight: 700; color: #1a3f8f; margin-top: 6px; letter-spacing: .5px; }' +
-      '@media print { body { zoom: 0.9; } .results-preview { border: none; padding: 0; } body { padding: 0; } .rc-watermark { opacity: 0.04; } }' +
+      '@media print { ' +
+      'html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } ' +
+      '.results-preview { border: none; padding: 0; border-radius: 0; } ' +
+      'body { padding: 0; } ' +
+      '.rc-watermark { opacity: 0.08; display: block; } ' +
+      '.rc-table thead { display: table-header-group; } ' +
+      '.rc-table tr, .rc-details tr, .rc-stats tr, .rc-comments tr, .rc-psy tr, .rc-fee tr { break-inside: avoid; page-break-inside: avoid; } ' +
+      '.rc-bottom-grid, .rc-body-grid, .rc-header, .rc-details, .rc-stats, .rc-comments { break-inside: avoid; page-break-inside: avoid; } ' +
+      '.rc-table td, .rc-table th { font-size: 10.5px; } ' +
+      '}' +
     '</style>';
   }
 
@@ -547,6 +556,11 @@ function bandForTotal(total) {
 // ================================================================
 // END OF report-render.js
 // ================================================================
+
+
+
+
+
 
 
 
